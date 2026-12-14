@@ -1,0 +1,26 @@
+/* The reallocation proposal dialog. Tokens only (design-tokens.css). */
+.realloc { display: grid; gap: var(--sp-3); font-size: var(--fs-label); color: var(--text-2); }
+.realloc p { margin: 0; }
+.realloc-preview { margin: 0; border: 1px solid var(--border-1); border-radius: var(--radius-sm); background: var(--surface-card); }
+.realloc-preview svg { display: block; width: 100%; height: auto; }
+.realloc-preview text { fill: var(--text-2); font: 11px var(--font-mono); }
+.realloc-preview text.realloc-start { fill: var(--text-1); font-weight: var(--fw-bold); }
+.realloc-preview figcaption { padding: var(--sp-1) var(--sp-3) var(--sp-2); font-size: var(--fs-help); color: var(--text-3); }
+.realloc-route { fill: none; stroke-width: 2.5; stroke-dasharray: 3 5; stroke-linecap: round; }
+.realloc-scale { stroke: var(--text-3); stroke-width: 2; }
+.realloc-table { width: 100%; border-collapse: collapse; }
+.realloc-table th, .realloc-table td { padding: var(--sp-1) var(--sp-2); text-align: left; vertical-align: top; border-bottom: 1px solid var(--border-1); }
+.realloc-table th { font-size: var(--fs-xs); color: var(--text-3); font-weight: var(--fw-semibold); }
+.realloc-table td { color: var(--text-1); }
+.realloc-table small { display: block; color: var(--text-3); font-size: var(--fs-xs); }
+.realloc-warnings { margin: 0; padding-left: 18px; color: var(--status-warn); }
+.realloc details ol { margin: var(--sp-1) 0 0; padding-left: 18px; }
+
+/* The cross-check evidence and the reallocation offer in the threat section. */
+.mc-crosscheck { margin: var(--sp-2) 0 0; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border-1); border-radius: var(--radius-sm); font-size: var(--fs-label); color: var(--text-2); }
+.mc-crosscheck p { margin: 0; }
+.mc-crosscheck b { color: var(--text-1); }
+.mc-crosscheck-sim { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--status-warn); }
+.mc-crosscheck table { margin-top: var(--sp-1); border-collapse: collapse; font-family: var(--font-mono); font-size: var(--fs-xs); }
+.mc-crosscheck th, .mc-crosscheck td { padding: 2px var(--sp-3) 2px 0; text-align: left; }
+.mc-crosscheck th { color: var(--text-3); font-weight: var(--fw-semibold); }

@@ -78,7 +78,7 @@ const saved = (intent: ScenarioIntent): ScenarioDetail => ({
   versions: [{ id: 'version-1', version_number: 1, config, intent, config_hash: 'hash-1', created_at: '2026-11-09T00:00:00Z', sandbox_run_id: null, approval: null }],
 })
 
-const countInput = () => screen.getByLabelText(/HOW MANY UAVS ARE REQUIRED/) as HTMLInputElement
+const countInput = () => screen.getByLabelText(/HOW MANY UAVS ARE REQUIRED/i) as HTMLInputElement
 const openAssistant = (userId = 'test-user') => {
   render(<ScenarioWorkspace userId={userId} config={config} onLoadConfig={vi.fn()} canManage />)
   fireEvent.click(screen.getByRole('button', { name: 'Open Scenario Lab assistant' }))
@@ -100,11 +100,11 @@ const activateOne = async () => {
 }
 const fillWaypointAircraft = () => {
   fireEvent.click(screen.getByRole('checkbox', { name: /Custom corridor mission/ }))
-  fireEvent.change(screen.getByLabelText(/TASK TYPE/), { target: { value: 'waypoint_route' } })
+  fireEvent.change(screen.getByLabelText(/TASK TYPE/i), { target: { value: 'waypoint_route' } })
   fireEvent.click(screen.getByRole('button', { name: 'SET TEST START' }))
   fireEvent.click(screen.getByRole('button', { name: 'SET TEST POINTS' }))
-  fireEvent.change(screen.getByLabelText('ALTITUDE (m) *'), { target: { value: '30' } })
-  fireEvent.change(screen.getByLabelText('SPEED (m/s) *'), { target: { value: '5' } })
+  fireEvent.change(screen.getByLabelText(/^altitude \(m\) \*$/i), { target: { value: '30' } })
+  fireEvent.change(screen.getByLabelText(/^speed \(m\/s\) \*$/i), { target: { value: '5' } })
 }
 
 describe('ScenarioWorkspace (schema 2 mission plan)', () => {
@@ -126,37 +126,37 @@ describe('ScenarioWorkspace (schema 2 mission plan)', () => {
 
   it('Sections A and B expose only fields something consumes', async () => {
     render(<ScenarioWorkspace userId="fields" config={config} onLoadConfig={vi.fn()} canManage />)
-    for (const label of [/MAX DISTANCE FROM START/, /MAX ALTITUDE/, /MAX DURATION/, /DESCRIPTION \(optional\)/, /NOTES \(optional/, /HOW MANY UAVS/]) {
+    for (const label of [/MAX DISTANCE FROM START/i, /MAX ALTITUDE/i, /MAX DURATION/i, /DESCRIPTION \(optional\)/i, /NOTES \(optional/i, /HOW MANY UAVS/i]) {
       expect(await screen.findByLabelText(label)).toBeTruthy()
     }
     expect(screen.getByRole('checkbox', { name: /Relief supply delivery, remote village/ })).toBeTruthy()
     for (const gone of ['MISSION AREA', 'OPERATIONAL CONSTRAINTS', 'MISSION DURATION (minutes)']) expect(screen.queryByLabelText(gone)).toBeNull()
     await activateOne()
     // A single aircraft is the only primary, so its priority is not asked (it is 1); with two or more aircraft the field appears.
-    expect(screen.queryByLabelText(/PRIORITY/)).toBeNull()
-    for (const label of [/ROLE/, /TASK TYPE/, 'ALTITUDE (m) *', 'SPEED (m/s) *', /LOITER AT DESTINATION/, /RETURN MODE/]) {
+    expect(screen.queryByLabelText(/PRIORITY/i)).toBeNull()
+    for (const label of [/ROLE/i, /TASK TYPE/i, /^altitude \(m\) \*$/i, /^speed \(m\/s\) \*$/i, /LOITER AT DESTINATION/i, /RETURN MODE/i]) {
       expect(screen.getByLabelText(label)).toBeTruthy()
     }
     for (const gone of ['INDIVIDUAL OBJECTIVE', 'INDIVIDUAL TASK', 'DATA REQUIREMENTS', 'COMPLETION CONDITION', 'EXPECTED RESULT', 'RETURN COMPLETION CONDITION', 'DESTINATION ACTION']) {
       expect(screen.queryByLabelText(gone)).toBeNull()
     }
-    expect(screen.getByLabelText(/ROLE/).querySelectorAll('option')).toHaveLength(4)
+    expect(screen.getByLabelText(/ROLE/i).querySelectorAll('option')).toHaveLength(4)
   })
 
   it('shows parameters only for the chosen task type and a fixed payload allowlist', async () => {
     render(<ScenarioWorkspace userId="params" config={config} onLoadConfig={vi.fn()} canManage />)
     fireEvent.click(await screen.findByRole('checkbox', { name: /Valley area survey/ }))
     await activateOne()
-    expect(screen.queryByLabelText(/LINE SPACING/)).toBeNull()
-    fireEvent.change(screen.getByLabelText(/TASK TYPE/), { target: { value: 'coverage_survey' } })
-    expect(screen.getByLabelText(/LINE SPACING/)).toBeTruthy()
-    expect(screen.queryByLabelText(/DROP ALTITUDE/)).toBeNull()
-    expect(Array.from((screen.getByLabelText(/TASK TYPE/) as HTMLSelectElement).options).map(option => option.value)).not.toContain('payload_dropoff')
+    expect(screen.queryByLabelText(/LINE SPACING/i)).toBeNull()
+    fireEvent.change(screen.getByLabelText(/TASK TYPE/i), { target: { value: 'coverage_survey' } })
+    expect(screen.getByLabelText(/LINE SPACING/i)).toBeTruthy()
+    expect(screen.queryByLabelText(/DROP ALTITUDE/i)).toBeNull()
+    expect(Array.from((screen.getByLabelText(/TASK TYPE/i) as HTMLSelectElement).options).map(option => option.value)).not.toContain('payload_dropoff')
     fireEvent.click(screen.getByRole('checkbox', { name: /Relief supply delivery, remote village/ }))
-    fireEvent.change(screen.getByLabelText(/TASK TYPE/), { target: { value: 'payload_dropoff' } })
-    expect(screen.queryByLabelText(/LINE SPACING/)).toBeNull()
-    for (const label of [/DROP ALTITUDE/, /HOVER DURATION/, /PAYLOAD CATEGORY/]) expect(screen.getByLabelText(label)).toBeTruthy()
-    const options = Array.from((screen.getByLabelText(/PAYLOAD CATEGORY/) as HTMLSelectElement).options).map(option => option.value)
+    fireEvent.change(screen.getByLabelText(/TASK TYPE/i), { target: { value: 'payload_dropoff' } })
+    expect(screen.queryByLabelText(/LINE SPACING/i)).toBeNull()
+    for (const label of [/DROP ALTITUDE/i, /HOVER DURATION/i, /PAYLOAD CATEGORY/i]) expect(screen.getByLabelText(label)).toBeTruthy()
+    const options = Array.from((screen.getByLabelText(/PAYLOAD CATEGORY/i) as HTMLSelectElement).options).map(option => option.value)
     expect(options).toEqual(['', 'relief_supplies', 'medical_kit', 'flotation_device'])
   })
 
@@ -176,7 +176,7 @@ describe('ScenarioWorkspace (schema 2 mission plan)', () => {
     expect(request[1]).toBe('px4-1')
     expect((request[0] as MissionPlan).aircraft[0].task_type).toBe('waypoint_route')
     expect((screen.getByRole('button', { name: /CONFIRM ALL AIRCRAFT MISSIONS/ }) as HTMLButtonElement).disabled).toBe(false)
-    fireEvent.change(screen.getByLabelText('ALTITUDE (m) *'), { target: { value: '40' } })
+    fireEvent.change(screen.getByLabelText(/^altitude \(m\) \*$/i), { target: { value: '40' } })
     expect(screen.queryByLabelText('Route preview')).toBeNull()
     expect((screen.getByRole('button', { name: /CONFIRM ALL AIRCRAFT MISSIONS/ }) as HTMLButtonElement).disabled).toBe(true)
   })
@@ -234,14 +234,14 @@ describe('ScenarioWorkspace (schema 2 mission plan)', () => {
     render(<ScenarioWorkspace userId="drop" config={config} onLoadConfig={vi.fn()} canManage />)
     fireEvent.click(await screen.findByRole('checkbox', { name: /Relief supply delivery, remote village/ }))
     await activateOne()
-    fireEvent.change(screen.getByLabelText(/TASK TYPE/), { target: { value: 'payload_dropoff' } })
+    fireEvent.change(screen.getByLabelText(/TASK TYPE/i), { target: { value: 'payload_dropoff' } })
     fireEvent.click(screen.getByRole('button', { name: 'SET TEST START' }))
     fireEvent.click(screen.getByRole('button', { name: 'SET TEST DROP POINT' }))
-    fireEvent.change(screen.getByLabelText(/DROP ALTITUDE/), { target: { value: '8' } })
-    fireEvent.change(screen.getByLabelText(/HOVER DURATION/), { target: { value: '20' } })
-    fireEvent.change(screen.getByLabelText(/PAYLOAD CATEGORY/), { target: { value: 'medical_kit' } })
-    fireEvent.change(screen.getByLabelText('ALTITUDE (m) *'), { target: { value: '30' } })
-    fireEvent.change(screen.getByLabelText('SPEED (m/s) *'), { target: { value: '5' } })
+    fireEvent.change(screen.getByLabelText(/DROP ALTITUDE/i), { target: { value: '8' } })
+    fireEvent.change(screen.getByLabelText(/HOVER DURATION/i), { target: { value: '20' } })
+    fireEvent.change(screen.getByLabelText(/PAYLOAD CATEGORY/i), { target: { value: 'medical_kit' } })
+    fireEvent.change(screen.getByLabelText(/^altitude \(m\) \*$/i), { target: { value: '30' } })
+    fireEvent.change(screen.getByLabelText(/^speed \(m\/s\) \*$/i), { target: { value: '5' } })
     fireEvent.click(screen.getByRole('button', { name: /GENERATE \/ PREVIEW ROUTE/ }))
     const preview = await screen.findByLabelText('Route preview')
     expect(preview.textContent).toMatch(/Simulated payload_released \(medical kit\) at \+61\.5 s — logged event only, no release command is sent/)
@@ -265,7 +265,7 @@ describe('ScenarioWorkspace (schema 2 mission plan)', () => {
     expect(await screen.findByText('SECTION A')).toBeTruthy()
     expect((screen.getByLabelText('SCENARIO TITLE') as HTMLInputElement).value).toBe('Mission intent test (schema 2)')
     expect((screen.getByRole('checkbox', { name: /Infrastructure inspection, selected points/ }) as HTMLInputElement).checked).toBe(true)
-    expect((screen.getByLabelText(/DESCRIPTION \(optional\)/) as HTMLTextAreaElement).value).toBe('legacy description')
+    expect((screen.getByLabelText(/DESCRIPTION \(optional\)/i) as HTMLTextAreaElement).value).toBe('legacy description')
     expect(apiMock.updateScenario).not.toHaveBeenCalled()  // the legacy version is never rewritten
   })
 
@@ -278,7 +278,7 @@ describe('ScenarioWorkspace (schema 2 mission plan)', () => {
       expect(reviewItems.length).toBeGreaterThan(0)
       for (const item of reviewItems) expect(lastReply()).toContain(item)
       await activateOne()
-      fireEvent.change(screen.getByLabelText(/ROLE/), { target: { value: 'primary' } })
+      fireEvent.change(screen.getByLabelText(/ROLE/i), { target: { value: 'primary' } })
       say('what is left for UAV 1?')
       await waitFor(() => expect(lastReply()).toMatch(/still needs/))
       for (const label of ['Task type', 'Start location (map)']) expect(lastReply()).toContain(label)
@@ -309,7 +309,7 @@ describe('ScenarioWorkspace (schema 2 mission plan)', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Open Scenario Lab assistant' }))
       say('set altitude to 45')
       fireEvent.click(await screen.findByRole('button', { name: 'CONFIRM' }).then(button => button))
-      await waitFor(() => expect((screen.getByLabelText('ALTITUDE (m) *') as HTMLInputElement).value).toBe('45'))
+      await waitFor(() => expect((screen.getByLabelText(/^altitude \(m\) \*$/i) as HTMLInputElement).value).toBe('45'))
       expect(screen.queryByLabelText('Route preview')).toBeNull()
       say('set task type of UAV 1 to coverage survey')
       await waitFor(() => expect(lastReply()).toMatch(/not allowed for the selected objectives/))
@@ -317,9 +317,9 @@ describe('ScenarioWorkspace (schema 2 mission plan)', () => {
       fireEvent.click(screen.getByRole('checkbox', { name: /Valley area survey/ }))
       say('set task type of UAV 1 to coverage survey')
       expect(await screen.findByRole('button', { name: 'CONFIRM' })).toBeTruthy()
-      expect((screen.getByLabelText(/TASK TYPE/) as HTMLSelectElement).value).toBe('waypoint_route')
+      expect((screen.getByLabelText(/TASK TYPE/i) as HTMLSelectElement).value).toBe('waypoint_route')
       fireEvent.click(screen.getByRole('button', { name: 'CONFIRM' }))
-      await waitFor(() => expect((screen.getByLabelText(/TASK TYPE/) as HTMLSelectElement).value).toBe('coverage_survey'))
+      await waitFor(() => expect((screen.getByLabelText(/TASK TYPE/i) as HTMLSelectElement).value).toBe('coverage_survey'))
     })
 
     it('rejects parameters that do not belong to the aircraft task type', async () => {
@@ -340,12 +340,12 @@ describe('ScenarioWorkspace (schema 2 mission plan)', () => {
       fireEvent.change(screen.getByLabelText('Max duration (minutes)'), { target: { value: '25' } })
       fireEvent.click(screen.getByRole('button', { name: 'PROPOSE' }))
       expect(await screen.findByRole('button', { name: 'CONFIRM' })).toBeTruthy()
-      expect((screen.getByLabelText(/MAX DURATION/) as HTMLInputElement).value).toBe('')
+      expect((screen.getByLabelText(/MAX DURATION/i) as HTMLInputElement).value).toBe('')
       expect(Array.from(document.querySelectorAll('[aria-label="Assistant options"] button')).every(button => (button as HTMLButtonElement).disabled)).toBe(true)
       fireEvent.click(screen.getByRole('button', { name: 'CONFIRM' }))
-      await waitFor(() => expect((screen.getByLabelText(/MAX DURATION/) as HTMLInputElement).value).toBe('25'))
+      await waitFor(() => expect((screen.getByLabelText(/MAX DURATION/i) as HTMLInputElement).value).toBe('25'))
       await activateOne()
-      fireEvent.change(screen.getByLabelText(/ROLE/), { target: { value: 'decoy' } })
+      fireEvent.change(screen.getByLabelText(/ROLE/i), { target: { value: 'decoy' } })
       await waitFor(() => expect(chipNames()).toContain('Set task type'))
       expect(chipNames()).toEqual(expect.arrayContaining(['Explain a field', 'Explain a task type', "What's missing for UAV 1?", 'Summarize UAV 1', 'Set altitude / speed / loiter', 'Set role']))
       for (const name of ['Is everything ready?', 'Summarize UAV 1']) fireEvent.click(screen.getByRole('button', { name }))

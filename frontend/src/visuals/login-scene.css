@@ -24,16 +24,8 @@
 .login-pane-body .eye-stage.active .eye-stage-mark { border-color: #67e8f9; color: #eaf4fa; }
 .login-pane-body .eye-stage.failure .eye-stage-mark { border-color: #ff8a92; color: #ffc4c8; }
 
-/* fields: thin underline, transparent fill */
-.login-pane-body .access-form { gap: 10px; }
-.login-pane-body .access-field { gap: 3px; }
+/* fields: the shared boxed field style lives in src/forms.css */
 .login-pane-body .access-field > span:first-child { color: #c3d3df; font-size: 9px; letter-spacing: .12em; }
-.login-pane-body .access-input { height: 36px; padding: 0 2px; gap: 9px; background: transparent; border: 0; border-bottom: 1px solid rgba(195, 211, 223, .55); border-radius: 0; color: #9fb3c3; box-shadow: none; }
-.login-pane-body .access-input input { color: #eaf4fa; font-size: 14px; }
-.login-pane-body .access-input input::placeholder { color: #9fb3c3; opacity: 1; }
-.login-pane-body .access-input:focus-within { border-bottom-color: #67e8f9; box-shadow: 0 1px 0 0 #67e8f9; }
-.login-pane-body .access-input.invalid { border-bottom-color: #ff8a92; }
-.login-pane-body .visibility-toggle { color: #c3d3df; }
 .login-pane-body .access-submit { height: 42px; margin-top: 4px; border-radius: 2px; background: #55d9ff; border: 1px solid #55d9ff; color: #04121c; font-weight: 600; letter-spacing: .12em; box-shadow: none; transform: none; }
 .login-pane-body .access-submit:hover { filter: none; background: #8be5fb; transform: none; }
 .login-pane-body .access-form-message { min-height: 0; margin: 2px 0 0; color: #c3d3df; }

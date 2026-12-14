@@ -1,0 +1,82 @@
+/* Sign-in, register and the General console: readable type from the design tokens, and solid, blurred panels wherever text sits over
+   the background video. Loaded last (main.tsx). Styling only: the video, its loop and the sign-in flow are unchanged.
+   .access-portal-page in front of each selector puts these rules above the many small-size rules in access.css and login-scene.css. */
+
+/* ---- panels that sit on the video ------------------------------------------------------------------------------------------- */
+/* register: one wide column for the card (the old two-column grid squeezed the form into 45% of the page and let the note overlap it) */
+.access-portal-page:not(.is-login):not(.admin-console-only) .access-layout { grid-template-columns: minmax(0, 1fr); max-width: 1120px; gap: var(--sp-6); }
+.access-portal-page:not(.is-login):not(.admin-console-only) .access-card {
+  padding: var(--sp-8); border: 1px solid rgba(85, 120, 150, .45); border-radius: var(--radius-lg);
+  background: rgba(6, 14, 24, .9); -webkit-backdrop-filter: blur(16px) saturate(1.1); backdrop-filter: blur(16px) saturate(1.1);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .45);
+}
+.access-portal-page .access-registration-layout { grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); gap: var(--sp-8); align-items: start; }
+.access-portal-page .access-registration-layout .access-form-wrap { max-width: none; margin: 0; }
+.access-portal-page .registration-note { position: static; margin-top: 0; padding: var(--sp-5); border-radius: var(--radius-md); background: rgba(10, 23, 36, .92); }
+@media (max-width: 900px) { .access-portal-page .access-registration-layout { grid-template-columns: minmax(0, 1fr); } }
+/* sign-in: the pane is already a dark card; it gets the same blur and a little more opacity */
+.access-portal-page.is-login .access-card { -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+/* small text placed straight on the video gets a dark backing */
+.access-portal-page :is(.login-aside, .access-exit, .access-footer span) { border-radius: var(--radius-sm); }
+
+/* ---- headings and kickers --------------------------------------------------------------------------------------------------- */
+.access-portal-page :is(.access-form-heading .eyebrow, .registration-note > .eyebrow) { font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-semibold); letter-spacing: var(--tracking-caps); color: var(--accent-text); }
+.access-portal-page:not(.is-login) .access-form-heading h1 { font-size: clamp(36px, 4vw, 52px); letter-spacing: -.04em; line-height: 1.02; }
+.access-portal-page .access-form-heading p { font-size: var(--fs-body); line-height: var(--lh-body); color: var(--text-2); }
+.access-portal-page .registration-note h2 { font-size: var(--fs-h3); letter-spacing: -.01em; }
+.access-portal-page .registration-note > p { font-size: var(--fs-label); line-height: 1.6; color: var(--text-2); }
+.access-portal-page .access-brand-tag { font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-semibold); letter-spacing: .1em; color: var(--text-2); }
+
+/* ---- fields ----------------------------------------------------------------------------------------------------------------- */
+.access-portal-page .access-field > span:first-child { font-family: var(--font-sans); font-size: var(--fs-label); font-weight: var(--fw-semibold); letter-spacing: normal; text-transform: none; color: var(--text-1); }
+.access-portal-page .access-field > span:first-child small { font-family: var(--font-sans); font-size: var(--fs-xs); color: var(--text-3); }
+.access-portal-page .access-submit { height: 48px; border-radius: var(--radius-md); font-family: var(--font-sans); font-size: var(--fs-label); font-weight: var(--fw-bold); letter-spacing: var(--tracking-caps); }
+.access-portal-page .access-form-message { font-family: var(--font-sans); font-size: var(--fs-help); line-height: 1.55; letter-spacing: normal; }
+.access-portal-page .access-form-message.is-error { font-size: var(--fs-label); }
+.access-portal-page .password-rules { font-family: var(--font-sans); font-size: var(--fs-help); color: var(--text-3); border-radius: var(--radius-md); gap: var(--sp-2) var(--sp-4); padding: var(--sp-4); }
+.access-portal-page .password-rules b { font-size: var(--fs-label); font-weight: var(--fw-semibold); letter-spacing: normal; color: var(--text-1); }
+.access-portal-page .application-status { border-radius: var(--radius-md); }
+.access-portal-page .application-status > b { font-family: var(--font-sans); font-size: var(--fs-label); font-weight: var(--fw-semibold); letter-spacing: normal; color: var(--text-1); }
+.access-portal-page .application-status p { font-size: var(--fs-help); color: var(--text-2); }
+.access-portal-page .application-status-controls input { font-family: var(--font-sans); font-size: var(--field-font-size); }
+.access-portal-page .application-id-receipt span { font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-semibold); letter-spacing: var(--tracking-caps); }
+
+/* ---- links, tabs and the status strip ----------------------------------------------------------------------------------------- */
+.access-portal-page :is(.access-route-tabs button, .access-form-links button, .access-exit, .login-aside button) { font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: var(--tracking-caps); }
+.access-portal-page .access-form-links { font-size: var(--fs-help); color: var(--text-2); }
+.access-portal-page .login-aside { font-family: var(--font-sans); font-size: var(--fs-help); font-weight: var(--fw-medium); letter-spacing: normal; }
+.access-portal-page .eye-stage-mark { font-size: 11px; }
+.access-portal-page .eye-stage b, .access-portal-page.is-login .login-pane-body .eye-stage > span:nth-child(2) b { font-family: var(--font-sans); font-size: 11px; font-weight: var(--fw-bold); letter-spacing: .06em; }
+.access-portal-page .eye-stage small, .access-portal-page.is-login .login-pane-body .eye-stage > span:nth-child(2) small { font-family: var(--font-sans); font-size: 11px; letter-spacing: .02em; }
+.access-portal-page .eye-stage-status { font-family: var(--font-sans); font-size: 10px; letter-spacing: .02em; }   /* a status code under each stage */
+
+/* ---- the review note, role list and pending stamp --------------------------------------------------------------------------- */
+.access-portal-page .pending-stamp b { font-family: var(--font-sans); font-size: var(--fs-help); font-weight: var(--fw-bold); letter-spacing: .04em; }
+.access-portal-page :is(.pending-stamp span, .pending-stamp small) { font-family: var(--font-sans); font-size: var(--fs-help); line-height: 1.55; letter-spacing: normal; }
+.access-portal-page .clearance-list > div, .access-portal-page .clearance-list div { font-family: var(--font-sans); font-size: var(--fs-help); letter-spacing: normal; }
+
+/* ---- diagnostics drawer and footer on the video ----------------------------------------------------------------------------- */
+.access-portal-page .access-diagnostics summary { font-family: var(--font-sans); font-size: var(--fs-help); font-weight: var(--fw-semibold); letter-spacing: normal; }
+.access-portal-page .access-terminal :is(.access-terminal-head span, .access-terminal-title span, .terminal-service small, .access-terminal-foot span) { font-size: 11px; }
+.access-portal-page .access-terminal :is(.terminal-service, .terminal-state, .access-terminal-title) { font-size: var(--fs-xs); }
+.access-portal-page .access-footer { font-family: var(--font-sans); font-size: 11px; letter-spacing: .04em; }
+.access-portal-page .access-footer .footage-credit { font-family: var(--font-sans); font-size: 11px; letter-spacing: .02em; }
+
+/* ---- General console ------------------------------------------------------------------------------------------------------- */
+.access-portal-page .admin-tabs button { font-family: var(--font-sans); font-size: var(--fs-label); font-weight: var(--fw-semibold); letter-spacing: normal; }
+.access-portal-page .admin-console-actions span { font-family: var(--font-sans); font-size: var(--fs-help); letter-spacing: normal; }
+.access-portal-page .admin-account-identity span { font-family: var(--font-mono); font-size: var(--fs-xs); }
+.access-portal-page .admin-account-identity small { font-family: var(--font-mono); font-size: 11px; letter-spacing: .04em; }
+.access-portal-page .admin-action-buttons label { font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-semibold); letter-spacing: var(--tracking-caps); }
+.access-portal-page .admin-account-row time { font-family: var(--font-mono); font-size: 11px; }
+
+/* register: the stage status ("In progress") gets its own line under the stage name instead of being pinned over it */
+.access-portal-page:not(.is-login) .eye-stage { grid-template-rows: auto auto; row-gap: 2px; }
+.access-portal-page:not(.is-login) .eye-stage-mark { grid-row: 1 / span 2; }
+.access-portal-page:not(.is-login) .eye-stage-status { position: static; grid-column: 2; color: var(--text-3); }
+/* register: the footer lines sit on the video, so each gets the same dark backing as on the sign-in page */
+.access-portal-page:not(.is-login) .access-footer span { padding: 3px 9px; background: rgba(5, 13, 23, .78); color: #c3d3df; }
+
+/* General console selects (status filter, role) and the signed-in line in the header */
+.access-portal-page .admin-console select { min-height: 38px; font-family: var(--font-sans); font-size: var(--fs-label); letter-spacing: normal; text-transform: none; }
+.topbar-right .mono.tiny { font-size: var(--fs-xs); color: var(--text-2); }

@@ -1,0 +1,61 @@
+/* Mission Control: readable type from the design tokens. Loaded after the three Mission Control stylesheets (Px4MissionControl.tsx).
+   Type, colour and spacing only: the grid, the panel order and the map are defined in mission-control-layout.css and are not touched.
+   Sentences are 13-14 px sans; monospace stays only for IDs, times, values and status codes, at 11-12 px. */
+
+/* kickers and panel titles */
+.mc-dashboard .eyebrow,
+.mc-dashboard .panel-heading .eyebrow { font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-semibold); letter-spacing: var(--tracking-caps); color: var(--accent-text); }
+.mc-dashboard .panel-heading h3 { font-size: var(--fs-h4); letter-spacing: -.01em; }
+.mc-header-main h3 { font-size: 20px; }
+
+/* sentences that were set in 9-10 px monospace */
+.mc-dashboard :is(.mc-header-main small, .mc-header-status small, .mc-empty small, .mc-note, .mc-exec-progress small, .mc-exec-confirm small,
+  .mc-lifecycle li small, .mc-danger-note, .mc-follow-note, .mc-video-slot small, .cesium-map-notice) {
+  font-family: var(--font-sans); font-size: var(--fs-help); letter-spacing: normal; line-height: 1.5; color: var(--text-2);
+}
+.mc-dashboard :is(.mc-header-note, .mc-exec-reasons, .mc-exec-error, .mc-exec-checklist li, .mc-alert-list li, .mc-why, .mc-log, .mc-tcard-note,
+  .threat-why-disabled, .mc-threat-explain, .mc-map-empty, .mc-not-verified, .mc-action-result, .mc-candidate, .mc-reassign-summary, .mc-alerts-top,
+  .mc-empty, .mc-status-list, .mc-lifecycle, .mc-battery-list li, .mc-exec-confirm p, .mc-exec-ground, .mc-deploy-notice, .restart-capacity) {
+  font-size: var(--fs-help); line-height: 1.5;
+}
+.mc-dashboard :is(.mc-story, .mc-threat-suggest, .mc-threat-raised, .mc-attack ul) { font-size: var(--fs-label); line-height: 1.5; }
+
+/* small headings inside panels */
+.mc-dashboard :is(.mc-exec-reasons b, .mc-why b, .mc-tlog-body h4, .mc-reassign-list legend, .mc-attack-title) {
+  font-family: var(--font-sans); font-size: var(--fs-help); font-weight: var(--fw-semibold); letter-spacing: normal; color: var(--text-1);
+}
+.mc-dashboard .mc-alerts-head { font-size: var(--fs-label); }
+
+/* labels of fields and figures */
+.mc-dashboard :is(.mc-field, .mc-counts dt, .mc-drawer-grid dt, .mc-threat-stat small, .threat-controls label, .threat-values dt) {
+  font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-semibold); letter-spacing: .02em; color: var(--text-3);
+}
+.mc-dashboard .mc-field select { font-size: var(--fs-label); }
+.mc-dashboard .mc-drawer-grid dd { font-size: var(--fs-label); }
+
+/* controls: sans, bold, small caps; still compact enough for the toolbars at 1280 px */
+.mc-dashboard :is(.mc-map-toolbar button, .mc-toggle, .mc-control-group > button, .mc-exec-controls button, .mc-exec-ground button, .mc-alert-list button,
+  .mc-deploy-notice button, .mc-link, .mc-story-toggle, .mc-alerts-toggle, .mc-sound-test, .threat-options button, .threat-waiting button, .threat-hide) {
+  font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: .04em; line-height: 1.25;
+}
+.mc-dashboard .mc-toggle { font-weight: var(--fw-medium); letter-spacing: normal; text-transform: none; }
+.mc-dashboard .mc-follow-select { font-family: var(--font-sans); font-size: var(--fs-help); letter-spacing: normal; }
+.mc-dashboard :is(.mc-tabs button, .mc-details > summary) { font-family: var(--font-sans); font-size: var(--fs-help); font-weight: var(--fw-bold); letter-spacing: var(--tracking-caps); }
+
+/* status codes, IDs, times and values stay monospace, at a readable size */
+.mc-dashboard :is(.mc-status-tag, .mc-chip, .mc-alert-list b, .mc-log time, .mc-battery-list small, .mc-table, .mc-drawer-head span, .mc-exec-state,
+  .mc-tcard-name small, .mc-tcard-facts, .mc-tbar-source, .mc-acard-role, .mc-alerts-top b, .mc-sound-state, .threat-clock, .threat-tier, .threat-card footer, .threat-card header small) {
+  font-size: var(--fs-xs); letter-spacing: .02em;
+}
+.mc-dashboard :is(.mc-legend, .threat-labels) { font-size: var(--fs-xs); }
+.mc-dashboard .mc-tcard-chip, .mc-dashboard .mc-threat-tag { font-size: 11px; }
+.mc-dashboard .mc-beacon-tip { font-family: var(--font-sans); font-size: var(--fs-help); }
+
+/* notices, the alert-sound control and the captions drawn over the map (HTML overlays; the map itself is unchanged) */
+.mc-dashboard .px4-inline-error { font-size: var(--fs-label); line-height: 1.5; }
+.mc-dashboard .threat-sound { font-size: var(--fs-help); }
+.mc-dashboard .mc-sound-state { font-family: var(--font-sans); font-size: var(--fs-xs); letter-spacing: normal; }
+.mc-dashboard .threat-waiting small { font-size: var(--fs-xs); color: var(--text-3); }
+.mc-dashboard .px4-map-caption { font-size: 11px; letter-spacing: .02em; }
+.mc-dashboard :is(.cesium-map-waiting, .cesium-map-notice) { font-family: var(--font-sans); font-size: var(--fs-help); letter-spacing: normal; }
+.mc-dashboard .cesium-map-scale { font-size: 11px; }

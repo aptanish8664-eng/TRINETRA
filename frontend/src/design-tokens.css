@@ -8,9 +8,39 @@
   --card-pad: var(--sp-5);
   --card-radius: 4px;
   --surface-0: #07111c; --surface-1: #0b1a29; --surface-2: #102335; --border-1: #24394d; --border-2: #35516a;
-  --text-1: #eaf4fb; --text-2: #b6c9d6; --text-3: #8ea6b8;
+  /* text: contrast on a panel (#0a1626) is 16.3 : 1, 12.4 : 1 and 8.9 : 1, all above WCAG AA (4.5 : 1) */
+  --text-1: #eaf4fb; --text-2: #c8d7e2; --text-3: #a3b8c8;
+
+  /* type scale: monospace only for numbers, IDs and status codes */
+  --font-sans: Manrope, Inter, "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  --font-mono: "DM Mono", ui-monospace, Menlo, Consolas, monospace;
+  --sans: var(--font-sans);                      /* many existing rules already ask for var(--sans); it was never defined */
+  --fs-xs: 12px;      /* eyebrows, badges, table captions */
+  --fs-help: 13px;    /* helper text under a field */
+  --fs-label: 14px;   /* field labels */
+  --fs-body: 15px;    /* body text and input text */
+  --fs-lead: 16px;    /* intro paragraphs, card titles */
+  --fs-h4: 18px; --fs-h3: 22px; --fs-h2: 28px; --fs-h1: 34px;
+  --lh-tight: 1.25; --lh-body: 1.55;
+  --fw-regular: 400; --fw-medium: 500; --fw-semibold: 600; --fw-bold: 700;
+  --tracking-caps: .06em;                        /* the only letter spacing for all-caps kickers and buttons */
+
+  /* surfaces, accents and shapes */
+  --accent: #55d9ff; --accent-strong: #8be5fb; --accent-soft: rgba(85, 217, 255, .12); --accent-text: #7fd8f2;
+  --surface-panel: rgba(9, 20, 34, .94); --surface-card: rgba(14, 29, 46, .72); --surface-card-hover: rgba(18, 37, 58, .8);
+  --surface-selected: rgba(85, 217, 255, .1);
+  --radius-sm: 4px; --radius-md: 8px; --radius-lg: 12px;
+  --content-width: 1080px;                       /* comfortable width for long forms */
+  --check-size: 18px;
   --status-ok: #4fcf9a; --status-warn: #f0c04a; --status-bad: #ff6b72; --status-info: #6cc6f2;
   --tier-low: #4fcf9a; --tier-medium: #f0c04a; --tier-high: #ff9a4a; --tier-critical: #ff5a62;
+  /* form fields (used by forms.css and every field rule): semi-transparent navy like the panels, so they also read over the background video */
+  --field-h: 44px; --field-pad-x: 12px; --field-radius: var(--radius-md); --field-font-size: var(--fs-body);
+  --field-bg: rgba(6, 15, 26, .86); --field-bg-hover: rgba(10, 24, 39, .9); --field-bg-disabled: rgba(6, 15, 26, .5);
+  --field-bg-solid: #07111d;   /* --field-bg as it looks over a panel: the autofill fill, which must be opaque */
+  --field-border: var(--border-2); --field-border-hover: #4d7190; --field-focus: var(--cyan, #55d9ff); --field-focus-ring: rgba(85, 217, 255, .24);
+  --field-text: var(--text-1); --field-placeholder: var(--text-3); --field-icon: var(--text-3);
+  --field-error: var(--status-bad); --field-error-ring: rgba(255, 107, 114, .22);
 }
 
 /* one container and one grid */
@@ -23,7 +53,7 @@
 .ui-card { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--card-pad); border: 1px solid var(--border-1); border-radius: var(--card-radius); background: var(--surface-1); min-width: 0; }
 .ui-card > .ui-card-actions { margin-top: auto; display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; padding-top: var(--sp-2); }
 .ui-section-heading { margin: 0; font-size: 20px; line-height: 1.25; letter-spacing: -.02em; font-weight: 600; }
-.ui-eyebrow { font: 10px var(--mono, monospace); letter-spacing: .15em; text-transform: uppercase; color: var(--text-3); }
+.ui-eyebrow { font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-semibold); letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--accent-text); }
 
 /* one button and input height on the pages that use the tokens */
 .ui-controls button, .ui-controls input:not([type="checkbox"]):not([type="radio"]), .ui-controls select { min-height: var(--control-h); box-sizing: border-box; }

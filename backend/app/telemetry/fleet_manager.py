@@ -1,4 +1,5 @@
-"""Fixed-command Windows-to-WSL adapter for the allowlisted SITL fleet manager."""
+"""Fixed-command adapter for the allowlisted SITL fleet manager. How the command reaches the simulator host (WSL, this machine or SSH)
+is decided only by app/sim_runner.py; this module builds and validates the arguments."""
 from __future__ import annotations
 
 import json
@@ -8,14 +9,15 @@ import time
 from typing import Any
 import uuid
 
-from .. import config
+from .. import config, sim_runner
 from ._copy import copy_value
 from ..mission_planning.start import validate_home
 
 
-WSL_DISTRIBUTION = "Ubuntu"
-WSL_MANAGER_PATH = "/mnt/d/TRINETRA/backend/tools/wsl_fleet_manager.py"
-PX4_ROOT = "/home/apt8055/uav-sim/PX4-Autopilot"
+# Today's Windows values, kept for reference and compatibility; the commands themselves come from sim_runner (which uses these as its WSL defaults).
+WSL_DISTRIBUTION = sim_runner.WSL_DEFAULT_DISTRO
+WSL_MANAGER_PATH = f"{sim_runner.WSL_DEFAULT_TOOLS_DIR}/{sim_runner.FLEET_MANAGER_TOOL}"
+PX4_ROOT = sim_runner.WSL_DEFAULT_PX4_ROOT
 # How many aircraft this machine runs reliably (config.SIM_MAX_AIRCRAFT, set from measurements). It limits ACTIVATING and STARTING simulated aircraft only.
 FLEET_CAPACITY = config.SIM_MAX_AIRCRAFT
 _ACTIONS = {"status", "activate", "stop", "relocate", "start", "progress", "inventory", "clean"}
@@ -71,8 +73,8 @@ def build_fleet_manager_command(action: str, *, count: int | None = None,
                                 batch: int | None = None) -> list[str]:
     if action not in _ACTIONS:
         raise ValueError("unsupported fleet operation")
-    command = ["wsl.exe", "--distribution", WSL_DISTRIBUTION, "--exec", "python3",
-               WSL_MANAGER_PATH, action, "--px4-root", PX4_ROOT]
+    runner = sim_runner.get_runner()
+    command = [action, "--px4-root", runner.px4_root]          # the tool's own arguments; wrapped for the simulator host on return
     if action in {"activate", "relocate", "start"}:
         if count is None or not 1 <= count <= FLEET_CAPACITY:
             raise ValueError(f"fleet count must be between 1 and {FLEET_CAPACITY}")
@@ -129,7 +131,7 @@ def build_fleet_manager_command(action: str, *, count: int | None = None,
         except ValueError as exc:
             raise ValueError("request_id must be a UUID") from exc
         command.extend(("--request-id", request_id))
-    return command
+    return runner.tool_command(sim_runner.FLEET_MANAGER_TOOL, command)
 
 
 # `status` starts a Python process inside WSL (about 0.5-3 s, more on a busy machine) and Mission Control's pre-start checks, fleet status and plan checks all ask for it
@@ -183,11 +185,14 @@ def _invoke_fleet_manager(action: str, *, count: int | None = None,
         from ..config import LONG_RANGE_ACCEL_MPS2, LONG_RANGE_GROUND_EXTENT_M, LONG_RANGE_PROFILE_ENABLED, LONG_RANGE_TILT_DEG, MP_MAX_SPEED_MPS
         profile = {"enabled": LONG_RANGE_PROFILE_ENABLED, "speed_cap_mps": MP_MAX_SPEED_MPS,
                    "accel_mps2": LONG_RANGE_ACCEL_MPS2, "tilt_deg": LONG_RANGE_TILT_DEG, "ground_extent_m": LONG_RANGE_GROUND_EXTENT_M}
-    command = build_fleet_manager_command(action, count=count, instances=instances,
-                                          request_id=request_id, ports=ports, home=home, profile=profile,
-                                          stop_first=stop_first, batch=batch)
     try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=timeout_seconds, check=False)
+        command = build_fleet_manager_command(action, count=count, instances=instances,
+                                              request_id=request_id, ports=ports, home=home, profile=profile,
+                                              stop_first=stop_first, batch=batch)
+    except sim_runner.SimRunnerConfigError as exc:
+        return {"failure": f"Simulator backend is not configured: {exc}", "manager": "px4_wsl_fleet_v1"}
+    try:
+        result = sim_runner.get_runner().run(command, timeout=timeout_seconds, runner=subprocess.run)
     except (OSError, subprocess.TimeoutExpired) as exc:
         return {"failure": f"WSL fleet manager could not complete: {type(exc).__name__}",
                 "manager": "px4_wsl_fleet_v1"}

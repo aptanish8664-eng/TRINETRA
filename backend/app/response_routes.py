@@ -6,8 +6,9 @@ the matching Mission Control button, audited together with the live score, tier 
 and stored as a research decision (which the live experiment run record lists as an operator response).
 
 Single-aircraft actions: acknowledge (no command), hold (pause the mission), resume, return to launch (abort), land here.
-Restart is the existing Restart-at-mission-start flow (the card opens it). Multi-aircraft actions (hand over, reassign) are listed but
-disabled: they need more than one active aircraft.
+Restart is the existing Restart-at-mission-start flow (the card opens it). Multi-aircraft actions: hand over to a standby (the same hand-over as
+Reassign in operator_control / app/handover.py: the standby flies this aircraft's REMAINING route) and switch primary (roles only). They need more
+than one active aircraft; with only one they are listed, disabled, with that reason.
 """
 from __future__ import annotations
 
@@ -47,8 +48,9 @@ HANDOVER_START_TOLERANCE_M = 500.0
 LABELS["switch_primary"] = "Switch primary to another flying aircraft"
 MEANING["switch_primary"] = ("Swaps the roles of this primary and a decoy that is flying: the decoy becomes the primary and this aircraft becomes a decoy. "
                              "No command is sent to either aircraft; only the roles the threat monitor uses change (for this flight).")
-MEANING["handover_to_standby"] = ("Sends this aircraft back to launch and starts the chosen standby aircraft on its OWN planned route. The standby does not continue "
-                                  "from where this aircraft stopped; the roles are swapped (the standby becomes the primary).")
+MEANING["handover_to_standby"] = ("The chosen aircraft (standby aircraft are listed first) takes off, or leaves its own run if it is flying, and continues THIS aircraft's "
+                                  "remaining route from its next waypoint to the landing; then this aircraft is sent back to launch (if that is not confirmed, it is told "
+                                  "to land where it is). The roles are swapped at run time; the approved plan is not changed.")
 
 
 class ResponseRequest(BaseModel):
@@ -86,7 +88,7 @@ def _vehicles() -> list[dict[str, Any]]:
 
 
 def _candidates(context: AuthContext, aircraft_id: str, kind: str) -> list[dict[str, Any]]:
-    """Other aircraft that could take over (`handover`: a standby on the ground with enough battery) or swap roles (`switch`: a flying decoy)."""
+    """Other aircraft that could take over (`handover`: any ready aircraft, standby-role ones first - see operator_control.candidate_rows) or swap roles (`switch`: a flying decoy)."""
     roles = _roles(context)
     if kind == "handover":
         from . import operator_control
@@ -95,8 +97,9 @@ def _candidates(context: AuthContext, aircraft_id: str, kind: str) -> list[dict[
             ready = operator_control.candidate_rows(context, deployment_id, aircraft_id, None)
         except HTTPException:
             ready = []
-        return sorted(({"aircraft_id": item["aircraft_id"], "role": item["role"], "battery_pct": item["battery_percent"] if isinstance(item["battery_percent"], (int, float)) else None,
-                        "eligible": bool(item["ready"]), "reason": None if item["ready"] else "; ".join(item["not_ready_reasons"])} for item in ready), key=lambda item: item["aircraft_id"])
+        # the order of candidate_rows: ready first, standby-role aircraft first among them, then the nearest
+        return [{"aircraft_id": item["aircraft_id"], "role": item["role"], "battery_pct": item["battery_percent"] if isinstance(item["battery_percent"], (int, float)) else None,
+                 "eligible": bool(item["ready"]), "reason": None if item["ready"] else "; ".join(item["not_ready_reasons"])} for item in ready]
     live = {item["aircraft_id"]: item for item in (research_routes.live_payload(context)["aircraft"] if research_routes.telemetry_store is not None else [])}
     minimum = float(research_routes.MIN_HANDOVER_BATTERY_PCT)
     rows = []

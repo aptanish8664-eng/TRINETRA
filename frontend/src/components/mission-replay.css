@@ -1,0 +1,73 @@
+/* Mission replay. Readable theme: design tokens only (design-tokens.css), body text at --fs-body, labels at --fs-label. */
+.replay-page { display: grid; gap: var(--sp-4); font-family: var(--font-sans); color: var(--text-1); }
+.replay-pick { display: grid; gap: var(--sp-1); max-width: var(--content-width); font-size: var(--fs-label); font-weight: var(--fw-medium); color: var(--text-2); }
+.replay-note { margin: 0; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--text-2); }
+.replay-note.error { color: var(--status-bad); }
+.replay-notes { margin: 0; padding: var(--sp-3) var(--sp-4) var(--sp-3) var(--sp-8); border: 1px solid var(--status-warn); border-radius: var(--radius-md);
+  background: rgba(240, 192, 74, .08); font-size: var(--fs-body); line-height: var(--lh-body); color: var(--text-1); }
+.replay-notes li + li { margin-top: var(--sp-1); }
+
+.replay-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: var(--sp-4); align-items: start; }
+@media (max-width: 1100px) { .replay-grid { grid-template-columns: minmax(0, 1fr); } }
+
+.replay-map { margin: 0; border: 1px solid var(--border-1); border-radius: var(--radius-md); background: var(--surface-0); overflow: hidden; }
+.replay-map svg { display: block; width: 100%; height: auto; }
+.replay-planned { fill: none; stroke-width: 2; stroke-dasharray: 10 8; opacity: .55; }
+.replay-runtime { fill: none; stroke: #ffd166; stroke-width: 2.5; stroke-dasharray: 3 6; stroke-linecap: round; }
+.replay-flown { fill: none; stroke-width: 3.5; stroke-linejoin: round; stroke-linecap: round; }
+.replay-craft circle { stroke: var(--surface-0); stroke-width: 3; }
+.replay-craft text { font: var(--fw-semibold) 18px var(--font-sans); fill: var(--text-1); paint-order: stroke; stroke: var(--surface-0); stroke-width: 4px; }
+.replay-craft.level-watch circle { stroke: var(--tier-medium); stroke-width: 5; }
+.replay-craft.level-suspected circle { stroke: var(--tier-high); stroke-width: 6; }
+.replay-craft.level-confirmed circle { stroke: var(--tier-critical); stroke-width: 7; }
+.replay-attack-mark path { fill: var(--status-bad); stroke: var(--surface-0); stroke-width: 2; }
+.replay-scale line { stroke: var(--text-2); stroke-width: 3; }
+.replay-scale text { font: 16px var(--font-mono); fill: var(--text-2); }
+
+.replay-legend { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); padding: var(--sp-3) var(--sp-4); border-top: 1px solid var(--border-1);
+  font-size: var(--fs-help); color: var(--text-2); }
+.replay-legend span { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.replay-legend .swatch { display: inline-block; width: 28px; height: 0; border-top: 3px solid var(--accent); }
+.replay-legend .swatch.planned { border-top: 2px dashed var(--text-3); }
+.replay-legend .swatch.runtime { border-top: 3px dotted #ffd166; }
+.replay-legend .swatch.attack { width: 0; height: 0; border-top: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 12px solid var(--status-bad); }
+.replay-warn { color: var(--status-warn); font-weight: var(--fw-semibold); }
+
+.replay-events { list-style: none; margin: 0; padding: 0; max-height: 560px; overflow: auto; border: 1px solid var(--border-1); border-radius: var(--radius-md); background: var(--surface-card); }
+.replay-events li { padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--border-1); }
+.replay-events li.future { opacity: .55; }
+.replay-events button { all: unset; cursor: pointer; display: flex; gap: var(--sp-2); align-items: baseline; font-size: var(--fs-label); color: var(--text-1); }
+.replay-events button:focus-visible { outline: 2px solid var(--field-focus); outline-offset: 2px; }
+.replay-events time { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-3); min-width: 52px; }
+.replay-events small { display: block; margin-top: 2px; font-size: var(--fs-help); line-height: var(--lh-body); color: var(--text-2); }
+.replay-events .tone-watch b, .replay-events .tone-watch button { color: var(--tier-medium); }
+.replay-events .tone-suspected button { color: var(--tier-high); }
+.replay-events .tone-confirmed button { color: var(--tier-critical); }
+.replay-events .tone-attack button { color: var(--status-bad); }
+.replay-events .tone-refused button { color: var(--status-warn); }
+
+.replay-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); }
+.replay-controls .button-primary { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.replay-speed { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-label); color: var(--text-2); }
+.replay-speed select { width: auto; min-width: 84px; }
+.replay-clock { font-family: var(--font-mono); font-size: var(--fs-body); color: var(--text-1); }
+
+.replay-timeline { display: grid; gap: var(--sp-2); }
+.replay-timeline input[type="range"] { width: 100%; accent-color: var(--accent); margin-left: calc(96px + var(--sp-3)); width: calc(100% - 96px - var(--sp-3)); }
+.replay-lane { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: var(--sp-3); align-items: center; }
+.replay-lane-name { padding-left: var(--sp-2); border-left: 4px solid var(--border-2); font-size: var(--fs-label); font-weight: var(--fw-semibold); color: var(--text-1); }
+.replay-lane-track { position: relative; height: 30px; border: 1px solid var(--border-1); border-radius: var(--radius-sm); background: var(--surface-1); }
+.replay-level { position: absolute; top: 0; bottom: 0; display: inline-block; }
+.replay-lane-track .replay-level { opacity: .55; }
+.level-watch.replay-level { background: var(--tier-medium); }
+.level-suspected.replay-level { background: var(--tier-high); }
+.level-confirmed.replay-level { background: var(--tier-critical); }
+.replay-mark { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; padding: 0; border: 2px solid var(--surface-0); border-radius: 50%; cursor: pointer; background: var(--accent); }
+.replay-mark:focus-visible { outline: 2px solid var(--field-focus); outline-offset: 2px; }
+.replay-mark.kind-attack_start { border-radius: 2px; transform: rotate(45deg); background: var(--status-bad); }
+.replay-mark.kind-attack_end { border-radius: 2px; transform: rotate(45deg); background: transparent; border-color: var(--status-bad); }
+.replay-mark.kind-action { background: var(--accent); }
+.replay-playhead { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--text-1); pointer-events: none; }
+.replay-key { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: var(--sp-1) 0 0; font-size: var(--fs-help); color: var(--text-2); }
+.replay-key .replay-level { position: static; width: 18px; height: 12px; border-radius: 2px; margin-left: var(--sp-3); }
+.replay-key .replay-mark { position: static; margin: 0 0 0 var(--sp-3); cursor: default; }

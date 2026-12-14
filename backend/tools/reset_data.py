@@ -131,9 +131,22 @@ def backup_folder(source: Path, target: Path) -> dict:
 
 
 def backup_last_home(target: Path) -> dict:
-    """~/.trinetra/last_home.json lives inside WSL: read it through a bounded wsl.exe call."""
+    """~/.trinetra/last_home.json lives on the simulator host: read it through a bounded wsl.exe call (Windows, unchanged), or through the
+    configured simulator runner (app/sim_runner.py) when TRINETRA_SIM_BACKEND is local or ssh."""
+    command = ["wsl.exe", "-d", "Ubuntu", "--exec", "bash", "-c", "cat ~/.trinetra/last_home.json"]
     try:
-        result = subprocess.run(["wsl.exe", "-d", "Ubuntu", "--exec", "bash", "-c", "cat ~/.trinetra/last_home.json"], capture_output=True, timeout=30)
+        backend_dir = str(PROJECT_ROOT / "backend")
+        if backend_dir not in sys.path:
+            sys.path.insert(0, backend_dir)
+        from app import sim_runner
+        runner = sim_runner.make_runner(sim_runner.SimSettings.from_env())
+        if runner.name != "wsl":
+            command = runner.wrap(["sh", "-c", "cat ~/.trinetra/last_home.json"])
+    except Exception as error:  # noqa: BLE001
+        if os.name != "nt":                                    # on Windows a bad setting falls back to the WSL read above, as before
+            return {"path": None, "note": f"the simulator backend settings are invalid: {error}"}
+    try:
+        result = subprocess.run(command, capture_output=True, timeout=30)
     except Exception as error:  # noqa: BLE001
         return {"path": None, "note": f"WSL could not be read: {error}"}
     text = result.stdout.replace(b"\x00", b"")

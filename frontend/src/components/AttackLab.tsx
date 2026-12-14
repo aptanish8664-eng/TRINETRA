@@ -273,13 +273,13 @@ export function AttackLab({ canEdit, initialScenarioId = null, onOpenScenarioLab
           <div className="panel-heading"><div><span className="eyebrow">{editingId ? (readOnly ? 'VIEWING' : asCopy ? 'EDITING · SAVES AS A COPY' : 'EDITING') : 'NEW EXPERIMENT'} · STEP 1</span><h3><FlaskConical size={15}/> Mission and version</h3></div>
             {canEdit && <button type="button" className="button-secondary" onClick={startNew}><Plus size={13}/> NEW EXPERIMENT</button>}</div>
           <fieldset disabled={locked || busy} className="attack-lab-fields">
-            <label>EXPERIMENT NAME<input value={draft.name} maxLength={120} onChange={event => update({ name: event.target.value })} placeholder="Name this experiment"/></label>
-            <label>MISSION (saved schema-2 scenarios)<select aria-label="Mission" title={mission?.title} value={draft.scenario_id} onChange={event => {
+            <label>Experiment name<input value={draft.name} maxLength={120} onChange={event => update({ name: event.target.value })} placeholder="Name this experiment"/></label>
+            <label>Mission (saved schema-2 scenarios)<select aria-label="Mission" title={mission?.title} value={draft.scenario_id} onChange={event => {
               const next = missions.find(item => item.scenario_id === event.target.value)
               update({ scenario_id: event.target.value, scenario_version_id: next?.versions[0]?.id ?? '', preset_id: null, config: { ...draft.config, attacks: [] } })
             }}>
               <option value="">Choose a saved mission</option>{missions.map(item => <option key={item.scenario_id} value={item.scenario_id}>{item.title} · {item.versions.length} version{item.versions.length === 1 ? '' : 's'}</option>)}</select></label>
-            <label className="attack-version">VERSION<select aria-label="Version" title={version ? `v${version.version_number} · ${versionMarks(version)}` : 'Choose an exact version'} value={draft.scenario_version_id} disabled={!mission} onChange={event => update({ scenario_version_id: event.target.value })}>
+            <label className="attack-version">Version<select aria-label="Version" title={version ? `v${version.version_number} · ${versionMarks(version)}` : 'Choose an exact version'} value={draft.scenario_version_id} disabled={!mission} onChange={event => update({ scenario_version_id: event.target.value })}>
               <option value="">Choose an exact version</option>{(mission?.versions ?? []).map(item => <option key={item.id} value={item.id} title={`v${item.version_number} · ${versionMarks(item)}`}>v{item.version_number} · {versionMarks(item)}</option>)}</select>
               <small className="attack-version-status" role="status">{version ? `v${version.version_number}: ${versionMarks(version)}` : mission ? 'No version chosen' : 'Choose a mission first'}</small></label>
           </fieldset>
@@ -321,26 +321,26 @@ export function AttackLab({ canEdit, initialScenarioId = null, onOpenScenarioLab
           {draft.config.attacks.map((attack, index) => {
             const attackSpec = spec(attack.type)
             return <fieldset key={index} className="attack-row" disabled={locked || busy} aria-label={`Attack ${index + 1}`}>
-              <label>AIRCRAFT<select aria-label={`Attack ${index + 1} aircraft`} value={attack.target_aircraft} onChange={event => updateAttack(index, { target_aircraft: event.target.value })}>
+              <label>Aircraft<select aria-label={`Attack ${index + 1} aircraft`} value={attack.target_aircraft} onChange={event => updateAttack(index, { target_aircraft: event.target.value })}>
                 {!aircraft.some(item => item.uav_id === attack.target_aircraft) && <option value={attack.target_aircraft}>{attack.target_aircraft} · not in this version</option>}
                 {aircraft.map(item => <option key={item.uav_id} value={item.uav_id}>{item.uav_id}{item.role ? ` · ${item.role}` : ''}</option>)}</select></label>
-              <label>TYPE<select aria-label={`Attack ${index + 1} type`} value={attack.type} onChange={event => {
+              <label>Type<select aria-label={`Attack ${index + 1} type`} value={attack.type} onChange={event => {
                 const next = spec(event.target.value)
                 updateAttack(index, { type: event.target.value as ExperimentAttack['type'], magnitude: next?.magnitude.default ?? 0 })
               }}>{limits?.types.map(item => <option key={item.type} value={item.type}>{item.label}</option>)}</select></label>
-              <label title={fieldHelp.start}>START (s){limits ? ` ${limits.start_s.min}–${limits.start_s.max}` : ''}<input type="number" aria-label={`Attack ${index + 1} start`} min={limits?.start_s.min} max={limits?.start_s.max} value={attack.start_s} onChange={event => updateAttack(index, { start_s: Number(event.target.value) })}/></label>
-              <label title={fieldHelp.duration}>DURATION (s){limits ? ` ${limits.duration_s.min}–${limits.duration_s.max}` : ''}<input type="number" aria-label={`Attack ${index + 1} duration`} min={limits?.duration_s.min} max={limits?.duration_s.max} value={attack.duration_s} onChange={event => updateAttack(index, { duration_s: Number(event.target.value) })}/></label>
-              {attack.type !== 'freeze' && <label title={fieldHelp.magnitude}>{(attackSpec?.magnitude.label ?? 'MAGNITUDE').toUpperCase()} ({attackSpec?.magnitude.unit}) {attackSpec ? `${attackSpec.magnitude.min}–${attackSpec.magnitude.max}` : ''}
+              <label title={fieldHelp.start}>Start (s){limits ? ` ${limits.start_s.min}–${limits.start_s.max}` : ''}<input type="number" aria-label={`Attack ${index + 1} start`} min={limits?.start_s.min} max={limits?.start_s.max} value={attack.start_s} onChange={event => updateAttack(index, { start_s: Number(event.target.value) })}/></label>
+              <label title={fieldHelp.duration}>Duration (s){limits ? ` ${limits.duration_s.min}–${limits.duration_s.max}` : ''}<input type="number" aria-label={`Attack ${index + 1} duration`} min={limits?.duration_s.min} max={limits?.duration_s.max} value={attack.duration_s} onChange={event => updateAttack(index, { duration_s: Number(event.target.value) })}/></label>
+              {attack.type !== 'freeze' && <label title={fieldHelp.magnitude}>{attackSpec?.magnitude.label ?? 'Magnitude'} ({attackSpec?.magnitude.unit}) {attackSpec ? `${attackSpec.magnitude.min}–${attackSpec.magnitude.max}` : ''}
                 <input type="number" step="any" aria-label={`Attack ${index + 1} magnitude`} min={attackSpec?.magnitude.min} max={attackSpec?.magnitude.max} value={attack.magnitude} onChange={event => updateAttack(index, { magnitude: Number(event.target.value) })}/></label>}
-              {attackSpec?.uses_direction && <label title={fieldHelp.direction}>DIRECTION (deg, blank = random)<input type="number" aria-label={`Attack ${index + 1} direction`} min={0} max={359.9} value={attack.direction_deg ?? ''} onChange={event => updateAttack(index, { direction_deg: event.target.value === '' ? null : Number(event.target.value) })}/></label>}
+              {attackSpec?.uses_direction && <label title={fieldHelp.direction}>Direction (deg, blank = random)<input type="number" aria-label={`Attack ${index + 1} direction`} min={0} max={359.9} value={attack.direction_deg ?? ''} onChange={event => updateAttack(index, { direction_deg: event.target.value === '' ? null : Number(event.target.value) })}/></label>}
               <button type="button" className="button-quiet" aria-label={`Remove attack ${index + 1}`} onClick={() => updateConfig({ attacks: draft.config.attacks.filter((_, position) => position !== index) })}><Trash2 size={13}/> REMOVE</button>
               <small className="attack-row-help">{attackSpec?.summary ?? ATTACK_TYPE_SPECS.find(item => item.value === attack.type)?.summary}</small>
             </fieldset>
           })}
           <fieldset disabled={locked || busy} className="attack-lab-fields">
-            <label title={fieldHelp.seed}>SEED{limits ? ` (${limits.seed.min}–${limits.seed.max})` : ''}<input aria-label="Seed" type="number" value={draft.seed} min={limits?.seed.min} max={limits?.seed.max} onChange={event => update({ seed: Number(event.target.value) })}/>
+            <label title={fieldHelp.seed}>Seed{limits ? ` (${limits.seed.min}–${limits.seed.max})` : ''}<input aria-label="Seed" type="number" value={draft.seed} min={limits?.seed.min} max={limits?.seed.max} onChange={event => update({ seed: Number(event.target.value) })}/>
               <small>{fieldHelp.seed}</small></label>
-            <label title={HANDOVER_BATTERY_NOTE}>{(limits?.handover.label ?? HANDOVER_BATTERY_LABEL).toUpperCase()}<input type="number" aria-label="Handover eligibility minimum battery" min={0} max={100} value={draft.config.handover.min_battery_pct} onChange={event => updateConfig({ handover: { ...draft.config.handover, min_battery_pct: Number(event.target.value) } })}/>
+            <label title={HANDOVER_BATTERY_NOTE}>{limits?.handover.label ?? HANDOVER_BATTERY_LABEL}<input type="number" aria-label="Handover eligibility minimum battery" min={0} max={100} value={draft.config.handover.min_battery_pct} onChange={event => updateConfig({ handover: { ...draft.config.handover, min_battery_pct: Number(event.target.value) } })}/>
               <small>{limits?.handover.note ?? HANDOVER_BATTERY_NOTE}</small></label>
             <label className="attack-inline"><input type="checkbox" checked={draft.config.allow_overlap} onChange={event => updateConfig({ allow_overlap: event.target.checked })}/> Allow overlapping attacks on the same aircraft</label>
           </fieldset>
@@ -389,7 +389,7 @@ export function AttackLab({ canEdit, initialScenarioId = null, onOpenScenarioLab
 
     <section className="panel attack-card attack-lab-list" aria-label="Experiments">
       <div className="panel-heading"><div><span className="eyebrow">SAVED EXPERIMENTS</span><h3>Experiments <span className="count-tag">{shownExperiments.length}</span></h3></div>
-        {missions.length > 0 && <label className="attack-list-mission">SHOW EXPERIMENTS OF
+        {missions.length > 0 && <label className="attack-list-mission">Show experiments of
           <select aria-label="Show experiments of mission" value={listed} onChange={event => chooseListed(event.target.value)}>
             {missions.map(item => { const mine = experiments.filter(entry => entry.scenario_id === item.scenario_id); return <option key={item.scenario_id} value={item.scenario_id}>{item.title} ({mine.length}){startRange(mine)}</option> })}
           </select></label>}</div>

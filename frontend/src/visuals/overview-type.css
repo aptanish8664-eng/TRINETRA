@@ -1,0 +1,14 @@
+/* Overview: readable captions from the design tokens. Loaded after overview-descent.css and uk-defence.css (App.tsx).
+   Type and colour only: the hero video, the descent, the cards and their animations are unchanged. The labels inside the SVG
+   illustrations are left as they are: they scale with their drawing, so their CSS size is not the size they are seen at. */
+.overview-page :is(.hero-kicker, .eyebrow, .programme-strip) { font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-semibold); letter-spacing: var(--tracking-caps); }
+.overview-page .hero-descriptor { font-family: var(--font-sans); font-size: var(--fs-label); font-weight: var(--fw-semibold); letter-spacing: .08em; }
+.overview-page :is(.hero-wordmark, .scroll-cue) { font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-semibold); letter-spacing: var(--tracking-caps); }
+.overview-page .story-index { font-size: var(--fs-label); }                            /* "01 / DEPLOY": the number stays monospace */
+.overview-page .story-index span { font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-semibold); letter-spacing: var(--tracking-caps); }
+.overview-page .story-graphic b { font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: var(--tracking-caps); }
+.overview-page .story-graphic small { font-family: var(--font-sans); font-size: var(--fs-xs); letter-spacing: .04em; }
+.overview-page .altitude-readout small { font-family: var(--font-sans); font-size: var(--fs-xs); letter-spacing: .06em; }
+.overview-page .altitude-readout em { font-family: var(--font-sans); font-size: var(--fs-xs); letter-spacing: normal; }
+.overview-page .uav-footer { font-family: var(--font-sans); font-size: var(--fs-xs); letter-spacing: .02em; }
+.overview-page .uav-footer .footage-credit { font-family: var(--font-sans); font-size: var(--fs-xs); letter-spacing: .02em; }

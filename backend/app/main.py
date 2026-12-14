@@ -7,6 +7,7 @@ import io
 import json
 import logging
 import platform
+import sys
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -75,6 +76,8 @@ from .response_routes import router as response_router
 from .restart_routes import router as restart_router
 from .summary_routes import router as summary_router
 from .operator_control import router as operator_router
+from .reallocation import router as reallocation_router
+from .replay_routes import router as replay_router
 from .simulation.detector import DETECTOR_VERSION
 from .simulation.engine import SIMULATION_VERSION, Simulation, SimulationConfig
 from .simulation.response import reassignment_block_reason, reassign_tasks
@@ -103,23 +106,65 @@ def _load_configured_ml_model() -> dict[str, Any] | None:
 ACTIVE_ML_MODEL = _load_configured_ml_model()
 
 
+simulator_startup_report: dict[str, Any] | None = None
+
+
+def _print_simulator_report(report: dict[str, Any]) -> None:
+    from . import sim_runner
+    print(f"[TRINETRA] {sim_runner.format_report(report)}", file=sys.stderr, flush=True)
+
+
+async def _simulator_startup_check() -> None:
+    """Which simulator backend is active (app/sim_runner.py) and whether PX4, Gazebo, the tools and pymavlink are found. Read-only."""
+    global simulator_startup_report
+    from . import sim_runner
+    report = await asyncio.to_thread(sim_runner.check_simulator)
+    simulator_startup_report = report
+    _print_simulator_report(report)
+
+
+async def _simulator_startup_gate() -> asyncio.Task | None:
+    """TRINETRA_SIM_STARTUP_CHECK (default on) runs the check in the background, so startup never waits for WSL or SSH.
+    TRINETRA_SIM_REQUIRED=on runs it first and refuses to start, with the reason, when the simulator is not usable."""
+    from .config import env_bool
+    if env_bool("TRINETRA_SIM_REQUIRED", False):
+        await _simulator_startup_check()
+        if not (simulator_startup_report or {}).get("ok"):
+            from . import sim_runner
+            raise RuntimeError("TRINETRA_SIM_REQUIRED is on but the simulator is not usable: " + sim_runner.format_report(simulator_startup_report or {}))
+        return None
+    if not env_bool("TRINETRA_SIM_STARTUP_CHECK", True):
+        return None
+    return asyncio.create_task(_simulator_startup_check())
+
+
 @asynccontextmanager
 async def app_lifespan(_app: FastAPI):
     from . import operator_state
+    simulator_check_task = await _simulator_startup_gate()
     restored = await asyncio.to_thread(operator_state.restore)         # role changes, acknowledgements, attack story and flown routes of the flight that was running
     if any(restored.values()):
         logging.getLogger("trinetra").info("operator state restored after the restart: %s", restored)
     await start_px4_telemetry_receiver()
     await start_gazebo_pose_receiver()
     startup_task = asyncio.create_task(_initialize_default_sitl())
+    from . import flight_recorder
+    flight_recorder.start()           # flown positions (1 Hz) and threat-level changes while a run is active, for mission replay
     try:
         yield
     finally:
+        flight_recorder.stop()
         startup_task.cancel()
         try:
             await startup_task
         except asyncio.CancelledError:
             pass
+        if simulator_check_task is not None:
+            simulator_check_task.cancel()
+            try:
+                await simulator_check_task
+            except (asyncio.CancelledError, Exception):
+                pass
         await stop_gazebo_pose_receiver()
         await stop_px4_telemetry_receiver()
 
@@ -168,6 +213,8 @@ app.include_router(response_router)
 app.include_router(restart_router)
 app.include_router(summary_router)
 app.include_router(operator_router)
+app.include_router(reallocation_router)
+app.include_router(replay_router)
 app.include_router(general_scenario_router)
 
 
@@ -209,6 +256,7 @@ px4_udp_transport: asyncio.DatagramTransport | None = None
 px4_udp_protocol: Px4MavlinkProtocol | None = None
 px4_udp_error_code: str | None = None
 gazebo_pose_store = GazeboPoseStore()
+research_routes.pose_store = gazebo_pose_store   # simulator truth, used ONLY to simulate inter-aircraft ranging for the cross-check
 gazebo_pose_udp_transport: asyncio.DatagramTransport | None = None
 gazebo_pose_udp_protocol: GazeboPoseProtocol | None = None
 gazebo_pose_udp_error_code: str | None = None

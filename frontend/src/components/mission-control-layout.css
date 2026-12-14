@@ -173,7 +173,7 @@
 .mc-follow { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .mc-follow.on .mc-follow-toggle { border-color: #67e8f9; background: rgba(103, 232, 249, .14); color: #c9f7ff; }
 .mc-follow.off .mc-follow-toggle { color: #9fb3c3; }
-.mc-follow-select { min-height: 28px; max-width: 190px; background: var(--bg2); color: var(--text); border: 1px solid var(--border); font: 10px var(--mono); }
+.mc-follow-select { min-height: 28px; max-width: 190px; background: var(--field-bg); color: var(--field-text); border: 1px solid var(--field-line); font: 10px var(--mono); border-radius: var(--field-radius); }
 .mc-follow-note { font: 10px var(--mono); color: #f0c860; max-width: 280px; }
 .mc-beacon-slot { position: relative; display: inline-flex; align-items: center; justify-content: flex-end; margin-left: auto; min-width: 34px; min-height: 28px; }
 .mc-map-toolbar .mc-beacon { gap: 6px; padding: 0 10px; font: 700 10px var(--mono); letter-spacing: .08em; cursor: pointer; }

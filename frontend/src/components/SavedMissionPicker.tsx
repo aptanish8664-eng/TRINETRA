@@ -34,7 +34,7 @@ export function SavedMissionPicker({ scenarios, rules, selectedId, onPick, disab
   const rows = useMemo(() => scenarios.map(item => ({ item, ...describeSavedMission(item, rules) })), [scenarios, rules])
   const shown = rows.filter(row => (!status || row.status === status) && (!search.trim() || row.item.title.toLowerCase().includes(search.trim().toLowerCase())))
   return <section className="saved-picker" aria-label="Open a saved mission">
-    <div className="saved-picker-head"><b>OPEN A SAVED MISSION</b><small>{scenarios.length} saved</small></div>
+    <div className="saved-picker-head"><b>Open a saved mission</b><small>{scenarios.length} saved</small></div>
     <div className="saved-picker-filters">
       <label className="saved-picker-search"><Search size={12}/><input aria-label="Search saved missions" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search by name"/></label>
       <select aria-label="Filter saved missions by status" value={status} onChange={event => setStatus(event.target.value)}>

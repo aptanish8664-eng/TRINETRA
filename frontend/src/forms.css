@@ -1,0 +1,98 @@
+/* Form fields, defined once. Colours and sizes come from the --field-* tokens in design-tokens.css. Loaded last (main.tsx).
+
+   Two patterns exist in the app:
+   - BOXED WRAPPER: a <span class="access-input"> (or an audit filter <label>) holds an icon and a transparent control; the box is the wrapper.
+     Used by sign-in, register and the General console. These get the full spec: same height, padding, radius, focus ring and error state.
+   - STANDALONE: the <input>/<select>/<textarea> is the box. Each page keeps its own (often compact) size, but its colours use the tokens
+     (background: var(--field-bg); border: 1px solid var(--field-line); color: var(--field-text)) and it gets the shared states below.
+
+   States change the --field-line custom property instead of border-color, so they work whatever the specificity of a page's own field rule. */
+
+/* ---- shared states for every standalone field ---------------------------------------------------------------------------------- */
+:where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="hidden"]), select, textarea) {
+  --field-line: var(--field-border);
+  color-scheme: dark;                                   /* dark native dropdowns, date pickers and Chrome's own autofill fallback */
+  caret-color: var(--field-focus);
+  transition: border-color .16s, box-shadow .16s, background-color .16s;
+}
+:where(input, textarea)::placeholder { color: var(--field-placeholder); opacity: 1; }
+:where(select) option { background: #0b1727; color: var(--field-text); }
+:where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea):hover:not(:disabled) { --field-line: var(--field-border-hover); }
+:is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.access-input *):not(.audit-filters label *):not(.saved-picker-search *):focus-visible {
+  --field-line: var(--field-focus);
+  outline: none;                                        /* replaced by the ring (also beats the older outline rule in styles.css): still clearly visible */
+  box-shadow: 0 0 0 3px var(--field-focus-ring);
+}
+:where(input, select, textarea):disabled { opacity: .55; cursor: not-allowed; }
+:is(input, select, textarea)[aria-invalid="true"]:not(:focus-visible) { --field-line: var(--field-error); }   /* beats hover */
+
+/* ---- autofill: keep Chrome/Safari from painting light boxes with dark text ----------------------------------------------------- */
+:where(input, textarea, select):is(:-webkit-autofill, :-webkit-autofill:hover, :-webkit-autofill:focus, :-webkit-autofill:active) {
+  -webkit-text-fill-color: var(--field-text);
+  -webkit-box-shadow: 0 0 0 1000px var(--field-bg-solid) inset;
+  box-shadow: 0 0 0 1000px var(--field-bg-solid) inset;
+  caret-color: var(--field-focus);
+  transition: background-color 600000s 0s, color 600000s 0s;     /* the UA background never gets to show */
+}
+/* a standalone field that has focus keeps its focus ring on top of the autofill fill */
+:where(input:not(.access-input *)):-webkit-autofill:focus-visible {
+  -webkit-box-shadow: 0 0 0 1000px var(--field-bg-solid) inset, 0 0 0 3px var(--field-focus-ring);
+  box-shadow: 0 0 0 1000px var(--field-bg-solid) inset, 0 0 0 3px var(--field-focus-ring);
+}
+/* a boxed field whose control was autofilled takes the same solid fill, so control and box stay one colour (also over the video) */
+.access-input:has(:-webkit-autofill) { background: var(--field-bg-solid); }
+
+/* ---- boxed wrapper fields: sign-in, register, General console ---------------------------------------------------------------- */
+.access-input,
+.audit-filters label,
+.audit-filters .audit-date-filter {
+  --field-line: var(--field-border);
+  display: flex; align-items: center; gap: 10px;
+  height: var(--field-h); min-height: var(--field-h); box-sizing: border-box;
+  padding: 0 var(--field-pad-x);
+  border: 1px solid var(--field-line); border-radius: var(--field-radius);
+  background: var(--field-bg); color: var(--field-icon); box-shadow: none;
+  transition: border-color .16s, box-shadow .16s, background-color .16s, color .16s;
+}
+.access-input:hover, .audit-filters label:hover { --field-line: var(--field-border-hover); background: var(--field-bg-hover); }
+.access-input:focus-within, .audit-filters label:focus-within {
+  --field-line: var(--field-focus); color: var(--field-focus); box-shadow: 0 0 0 3px var(--field-focus-ring);
+}
+.access-input.invalid { --field-line: var(--field-error); color: var(--field-error); }
+.access-input.invalid:focus-within { box-shadow: 0 0 0 3px var(--field-error-ring); }
+.access-input:has(:disabled) { opacity: .55; cursor: not-allowed; background: var(--field-bg-disabled); }
+.access-input > svg { flex: none; }
+
+.access-input :is(input, select, textarea),
+.audit-filters label input {
+  flex: 1; width: 100%; min-width: 0; height: 100%; margin: 0; padding: 0;
+  border: 0; outline: none; border-radius: 0; background: transparent; box-shadow: none;
+  color: var(--field-text); font-family: inherit; font-size: var(--field-font-size); font-weight: 400; line-height: 1.4; letter-spacing: normal;
+  text-overflow: ellipsis;
+}
+.access-input :is(input, select, textarea):focus-visible { outline: none; box-shadow: none; }
+.access-input select { cursor: pointer; }
+.access-input .visibility-toggle { margin-right: -6px; color: var(--field-icon); }
+.access-input .visibility-toggle:hover { color: var(--field-focus); }
+.code-input input { font: 15px var(--mono); letter-spacing: .38em; }
+
+/* the textarea grows with the box; its placeholder wraps inside it instead of running out */
+.access-input:has(textarea), .registration-justification .access-input { height: auto; align-items: flex-start; }
+.access-input:has(textarea) > svg, .registration-justification .access-input > svg { margin-top: 13px; }
+.access-input textarea { min-height: 92px; padding: 11px 0; resize: vertical; white-space: pre-wrap; overflow: auto; text-overflow: clip; }
+
+/* field labels: brighter, with a faint shadow, so they stay readable on the brightest frames of the background video */
+.access-field > span:first-child { color: var(--text-2); text-shadow: 0 1px 3px rgba(0, 0, 0, .65); }
+
+/* the sign-in pane sits on the video: the same box */
+.login-pane-body .access-form { gap: 12px; }
+.login-pane-body .access-field { gap: 6px; }
+
+/* register: two columns only when each field is at least 240 px wide, otherwise one (the page layout is in access-theme.css) */
+.registration-form { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 14px 16px; }
+.registration-form .access-field { gap: 7px; }
+
+/* the General console's audit filters: the date filters are boxes with a small caption inside */
+.audit-filters .audit-date-filter input { min-height: 0; height: 100%; padding: 0; border: 0; background: transparent; color: var(--field-text); }
+.application-status-controls input { min-height: var(--field-h); padding: 0 var(--field-pad-x); font-family: inherit; font-size: var(--field-font-size); letter-spacing: normal; }
+.audit-filters select, .audit-filters > input { min-height: var(--field-h); }

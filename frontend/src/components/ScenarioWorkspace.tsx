@@ -1234,19 +1234,19 @@ export function ScenarioWorkspace({
   const renderParam = (spec: ParamSpec) => {
     const value = activeAircraft?.parameters[spec.key]
     if (spec.kind === 'number') {
-      return <label className={`scenario-workspace-field${firstMissingKey === spec.key ? ' first-missing' : ''}`} key={spec.key}>{spec.label.toUpperCase()}{spec.required ? ' *' : ''}
+      return <label className={`scenario-workspace-field${firstMissingKey === spec.key ? ' first-missing' : ''}`} key={spec.key}>{spec.label}{spec.required ? <> <span className="field-required">*</span></> : null}
         <input type="number" min={spec.min} max={spec.max} step={spec.step} value={typeof value === 'number' ? value : ''} disabled={!editable || busy}
           placeholder={spec.required ? `e.g. ${spec.example}` : `default · e.g. ${spec.example}`} onChange={event => setParameter(spec, event.target.value)}/>
         <small>{spec.help}</small></label>
     }
     if (spec.kind === 'select') {
-      return <label className={`scenario-workspace-field${firstMissingKey === spec.key ? ' first-missing' : ''}`} key={spec.key}>{spec.label.toUpperCase()}{spec.required ? ' *' : ''}
+      return <label className={`scenario-workspace-field${firstMissingKey === spec.key ? ' first-missing' : ''}`} key={spec.key}>{spec.label}{spec.required ? <> <span className="field-required">*</span></> : null}
         <select value={typeof value === 'string' ? value : ''} disabled={!editable || busy} onChange={event => setParameter(spec, event.target.value)}>
           <option value="">Choose one</option>
           {PAYLOAD_CATEGORIES.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
         </select><small>{spec.help}</small></label>
     }
-    return <div className={`scenario-workspace-field${firstMissingKey === spec.key ? ' first-missing' : ''}`} key={spec.key}><b>{spec.label.toUpperCase()}{spec.required ? ' *' : ''}</b><small>{spec.help} Pick it with the map buttons below.</small></div>
+    return <div className={`scenario-workspace-field${firstMissingKey === spec.key ? ' first-missing' : ''}`} key={spec.key}><b>{spec.label}{spec.required ? <> <span className="field-required">*</span></> : null}</b><small>{spec.help} Pick it with the map buttons below.</small></div>
   }
 
   return <section className="scenario-lab-workspace">
@@ -1270,15 +1270,15 @@ export function ScenarioWorkspace({
       <button type="button" className="button-quiet" onClick={discardRestoredDraft}>DISCARD</button></div>}
     {runningDeployment && <p className="running-note" role="status">A mission is running ({runningDeployment.scenario_title} v{runningDeployment.scenario_version_number ?? '?'}). Saving or deploying here will not affect it.</p>}
     {!quickMode && <div className="scenario-lab-draftbar panel">
-      <label>SCENARIO NAME<input aria-label="SCENARIO TITLE" value={title} onChange={event => { titleEdited.current = true; setTitle(event.target.value) }} maxLength={120} placeholder="Name this scenario" disabled={Boolean(legacy)}/></label>
-      <label>OPEN SAVED DRAFT<select aria-label="SAVED SCENARIO" value={selectedId} onChange={event => loadScenario(event.target.value)}><option value="">NEW DRAFT</option>{scenarios.map(item => <option key={item.id} value={item.id}>{item.title} · v{item.latest_version.version_number}</option>)}</select></label>
+      <label>Scenario name<input aria-label="SCENARIO TITLE" value={title} onChange={event => { titleEdited.current = true; setTitle(event.target.value) }} maxLength={120} placeholder="Name this scenario" disabled={Boolean(legacy)}/></label>
+      <label>Open saved draft<select aria-label="SAVED SCENARIO" value={selectedId} onChange={event => loadScenario(event.target.value)}><option value="">NEW DRAFT</option>{scenarios.map(item => <option key={item.id} value={item.id}>{item.title} · v{item.latest_version.version_number}</option>)}</select></label>
       {latest && <div className="scenario-lab-version"><b>{selected?.title} · v{latest.version_number}</b><span>{approvalStatus ?? 'DRAFT'} · SHA-256 {latest.config_hash}</span>{approvalRequest?.reason && <small>Review: {approvalRequest.reason}</small>}</div>}
     </div>}
 
     {legacy && !quickMode && <section className="scenario-lab-section panel" aria-label="Legacy version">
       <header><span className="eyebrow">LEGACY · SCHEMA 1 · READ-ONLY</span><h3>This version predates the route-planning model</h3>
         <p>It is shown exactly as stored and is never rewritten or migrated. To plan with generated, validated routes start a new draft.</p></header>
-      <div className="scenario-review-summary"><article><b>STORED MISSION</b>
+      <div className="scenario-review-summary"><article><b>Stored mission</b>
         <span>Objectives: {legacy.mission_objectives.join(', ') || 'none'}</span>
         <span>Description: {legacy.mission_description || legacy.geographic_mission?.mission_description || 'none'}</span>
         <span>Aircraft assignments: {legacy.geographic_mission?.uav_assignments.length ?? 0}</span>
@@ -1314,27 +1314,27 @@ export function ScenarioWorkspace({
     <section className="scenario-lab-section panel" aria-labelledby="scenario-general-heading">
       <header><span className="eyebrow">SECTION A</span><h3 id="scenario-general-heading">Mission</h3></header>
       <fieldset disabled={!editable || busy} className="scenario-objectives">
-        <legend>MISSION OBJECTIVES · SELECT ALL THAT APPLY</legend>
+        <legend>Mission objectives · select all that apply</legend>
         {MISSION_OBJECTIVES.map(objective => <label className="scenario-objective-choice" key={objective.value}>
           <input type="checkbox" checked={plan.objectives.includes(objective.value)} onChange={event => setObjectives(objective.value, event.target.checked)}/>
           <span><b>{objective.title}</b><small>{objective.description}</small></span>
         </label>)}
       </fieldset>
       {trackingOnly && <p className="scenario-unsupported-note">{TRACKING_NOTE}</p>}
-      <div className="scenario-workspace-field"><b>OPERATING AREA *</b><small>Choose a circle or draw a polygon on the map below. Search points and the drop point must lie inside it.</small></div>
-      {plan.operating_area?.kind === 'circle' && <label className="scenario-workspace-field">CIRCLE RADIUS (m)
+      <div className="scenario-workspace-field"><b>Operating area <span className="field-required">*</span></b><small>Choose a circle or draw a polygon on the map below. Search points and the drop point must lie inside it.</small></div>
+      {plan.operating_area?.kind === 'circle' && <label className="scenario-workspace-field">Circle radius (m)
         <input type="number" min={10} max={planLimits?.max_start_to_area_m} value={plan.operating_area.radius_m ?? ''} disabled={!editable || busy}
           onChange={event => changeArea({ ...plan.operating_area!, radius_m: event.target.value ? Number(event.target.value) : null })}/></label>}
       <div className="scenario-workspace-field scenario-fault-values">
-        <label>MAX DISTANCE FROM START (m) *<input type="number" min={1} max={planLimits?.max_flight_distance_m} value={plan.constraints.max_distance_from_start_m ?? ''} disabled={!editable || busy}
+        <label>Max distance from start (m) <span className="field-required">*</span><input type="number" min={1} max={planLimits?.max_flight_distance_m} value={plan.constraints.max_distance_from_start_m ?? ''} disabled={!editable || busy}
           onChange={event => updateMissionInputs({ constraints: { ...plan.constraints, max_distance_from_start_m: event.target.value ? Number(event.target.value) : null }, auto_limits: typedLimit('max_distance_from_start_m') }, true)}/>{limitTag('max_distance_from_start_m', plan.constraints.max_distance_from_start_m, 'm')}</label>
-        <label>MAX ALTITUDE (m) *<input type="number" min={1} max={planLimits?.max_altitude_m} value={plan.constraints.max_altitude_m ?? ''} disabled={!editable || busy}
+        <label>Max altitude (m) <span className="field-required">*</span><input type="number" min={1} max={planLimits?.max_altitude_m} value={plan.constraints.max_altitude_m ?? ''} disabled={!editable || busy}
           onChange={event => updateMissionInputs({ constraints: { ...plan.constraints, max_altitude_m: event.target.value ? Number(event.target.value) : null }, auto_limits: typedLimit('max_altitude_m') }, true)}/>{limitTag('max_altitude_m', plan.constraints.max_altitude_m, 'm')}</label>
       </div>
       {planLimits && <small className="scenario-limits-line" aria-label="Planning limits">{limitsSummary(planLimits)}</small>}
-      <label className="scenario-workspace-field">MAX DURATION (minutes, optional)<input type="number" min={MISSION_DURATION_RANGE_MINUTES.min} max={MISSION_DURATION_RANGE_MINUTES.max} value={plan.max_duration_minutes ?? ''} disabled={!editable || busy}
+      <label className="scenario-workspace-field">Max duration (minutes, optional)<input type="number" min={MISSION_DURATION_RANGE_MINUTES.min} max={MISSION_DURATION_RANGE_MINUTES.max} value={plan.max_duration_minutes ?? ''} disabled={!editable || busy}
         placeholder="Optional" onChange={event => updateMissionInputs({ max_duration_minutes: event.target.value ? Number(event.target.value) : null, auto_limits: typedLimit('max_duration_minutes') }, true)}/>{limitTag('max_duration_minutes', plan.max_duration_minutes, 'min')}</label>
-      <label className="scenario-workspace-field">HOW MANY UAVS ARE REQUIRED FOR THIS MISSION? (any whole number)<input type="number" min={UAV_COUNT_RANGE.min} step={1} value={requiredCountInput} disabled={!editable || busy || activationBusy} onChange={event => setRequiredCountInput(event.target.value)}/></label>
+      <label className="scenario-workspace-field">How many UAVs are required for this mission? (any whole number)<input type="number" min={UAV_COUNT_RANGE.min} step={1} value={requiredCountInput} disabled={!editable || busy || activationBusy} onChange={event => setRequiredCountInput(event.target.value)}/></label>
       <button type="button" className="button-secondary" disabled={!editable || busy || activationBusy || !requiredCountInput} onClick={() => void activateRequestedFleet()}>{activationBusy ? 'ACTIVATING AND VERIFYING…' : 'ACTIVATE AND VERIFY PX4 / GAZEBO FLEET'}</button>
       <button type="button" className="button-secondary" disabled={!editable || busy || activationBusy || !requiredCountInput} onClick={planFleetWithoutActivation}>PLAN THIS MANY AIRCRAFT WITHOUT ACTIVATING</button>
       <small className="scenario-limits-line">Planning has no limit on the number of aircraft.{quickRules?.simulation_capacity ? ` This machine runs up to ${quickRules.simulation_capacity} simulated aircraft; that limits only activating and starting, never planning or saving.` : ''}</small>
@@ -1346,11 +1346,11 @@ export function ScenarioWorkspace({
             <li key={name}><b>{name.replace(/_/g, ' ').toUpperCase()}</b>: {check.status} — {check.detail}</li>)}</ul>
         </>}
       </div>}
-      <label className="scenario-workspace-field">DESCRIPTION (optional)<textarea rows={2} value={plan.description} disabled={!editable || busy} maxLength={500} placeholder="A short purpose statement." onChange={event => updatePlan({ description: event.target.value })}/></label>
-      <label className="scenario-workspace-field">NOTES (optional, for reviewers)<textarea rows={2} value={plan.notes} disabled={!editable || busy} maxLength={500} placeholder="Nothing reads this automatically." onChange={event => updatePlan({ notes: event.target.value })}/></label>
+      <label className="scenario-workspace-field">Description (optional)<textarea rows={2} value={plan.description} disabled={!editable || busy} maxLength={500} placeholder="A short purpose statement." onChange={event => updatePlan({ description: event.target.value })}/></label>
+      <label className="scenario-workspace-field">Notes (optional, for reviewers)<textarea rows={2} value={plan.notes} disabled={!editable || busy} maxLength={500} placeholder="Nothing reads this automatically." onChange={event => updatePlan({ notes: event.target.value })}/></label>
       <label className="scenario-objective-choice"><input type="checkbox" checked={plan.allow_multiple_primary} disabled={!editable || busy} onChange={event => updateMissionInputs({ allow_multiple_primary: event.target.checked })}/><span><b>Allow more than one primary aircraft</b><small>Off by default: exactly one primary.</small></span></label>
       <div className="scenario-aircraft-selection">
-        <div><b>SELECT CONNECTED AIRCRAFT · {selectedAircraftIds.length} SELECTED</b><small>Only backend-reported PX4 IDs with valid positions are listed. Selection does not imply capability or route feasibility.</small></div>
+        <div><b>Select connected aircraft · {selectedAircraftIds.length} selected</b><small>Only backend-reported PX4 IDs with valid positions are listed. Selection does not imply capability or route feasibility.</small></div>
         {fleetError && <p className="scenario-library-error" role="alert">{fleetError}</p>}
         {!availableVehicles.length && !fleetError && <p className="planner-empty">No connected aircraft with valid position telemetry are currently available.</p>}
         <div className="scenario-aircraft-options">{vehicles.map(vehicle => {
@@ -1380,15 +1380,15 @@ export function ScenarioWorkspace({
         </nav>
         {activeAircraft && <article className="scenario-active-aircraft">
           <div className="scenario-active-aircraft-heading"><span className="eyebrow">CURRENT AIRCRAFT · {activeIndex + 1} OF {selectedAircraftIds.length}</span><h4>Configure {activeAircraft.uav_id}</h4></div>
-          <label className={`scenario-workspace-field${firstMissingKey === 'role' ? ' first-missing' : ''}`}>ROLE *<select value={activeAircraft.role ?? ''} disabled={!editable || busy} onChange={event => changeAircraft(activeIndex, { role: (event.target.value || null) as AircraftPlan['role'] })}>
+          <label className={`scenario-workspace-field${firstMissingKey === 'role' ? ' first-missing' : ''}`}>Role <span className="field-required">*</span><select value={activeAircraft.role ?? ''} disabled={!editable || busy} onChange={event => changeAircraft(activeIndex, { role: (event.target.value || null) as AircraftPlan['role'] })}>
             <option value="">Choose one role</option>
             {AIRCRAFT_ROLES.map(role => <option key={role.value} value={role.value}>{role.label}</option>)}
           </select></label>
           <div className="scenario-workspace-field scenario-fault-values">
-            {plan.aircraft.length > 1 && <label>PRIORITY (1 = highest)<select value={activeAircraft.priority} disabled={!editable || busy} onChange={event => changeAircraft(activeIndex, { priority: Number(event.target.value) })}>{[1, 2, 3].map(value => <option key={value} value={value}>{value}</option>)}</select></label>}
+            {plan.aircraft.length > 1 && <label>Priority (1 = highest)<select value={activeAircraft.priority} disabled={!editable || busy} onChange={event => changeAircraft(activeIndex, { priority: Number(event.target.value) })}>{[1, 2, 3].map(value => <option key={value} value={value}>{value}</option>)}</select></label>}
             <label className="scenario-objective-choice"><input type="checkbox" checked={activeAircraft.reassignable} disabled={!editable || busy} onChange={event => changeAircraft(activeIndex, { reassignable: event.target.checked })}/><span><b>Reassignable</b></span></label>
           </div>
-          <label className={`scenario-workspace-field${firstMissingKey === 'task_type' ? ' first-missing' : ''}`}>TASK TYPE *<select value={activeAircraft.task_type ?? ''} disabled={!editable || busy} onChange={event => changeAircraft(activeIndex, { task_type: (event.target.value || null) as TaskType | null, parameters: {} })}>
+          <label className={`scenario-workspace-field${firstMissingKey === 'task_type' ? ' first-missing' : ''}`}>Task type <span className="field-required">*</span><select value={activeAircraft.task_type ?? ''} disabled={!editable || busy} onChange={event => changeAircraft(activeIndex, { task_type: (event.target.value || null) as TaskType | null, parameters: {} })}>
             <option value="">Choose a task type</option>
             {taskChoices.map(task => <option key={task.value} value={task.value}>{task.label}</option>)}
           </select>
@@ -1397,11 +1397,11 @@ export function ScenarioWorkspace({
           </label>
           {taskSpec(activeAircraft.task_type)?.params.map(renderParam)}
           <div className="scenario-workspace-field scenario-fault-values">
-            <label className={firstMissingKey === 'altitude_m' ? 'first-missing' : undefined}>ALTITUDE (m) *<input type="number" min="0.1" max={planLimits?.max_altitude_m} step="0.1" value={activeAircraft.altitude_m ?? ''} disabled={!editable || busy} onChange={event => changeAircraft(activeIndex, { altitude_m: event.target.value ? Number(event.target.value) : null })}/></label>
-            <label className={firstMissingKey === 'speed_mps' ? 'first-missing' : undefined}>SPEED (m/s) *<input type="number" min={planLimits?.min_speed_mps ?? 0.1} max={planLimits?.max_speed_mps} step="0.1" value={activeAircraft.speed_mps ?? ''} disabled={!editable || busy} onChange={event => changeAircraft(activeIndex, { speed_mps: event.target.value ? Number(event.target.value) : null })}/></label>
+            <label className={firstMissingKey === 'altitude_m' ? 'first-missing' : undefined}>Altitude (m) <span className="field-required">*</span><input type="number" min="0.1" max={planLimits?.max_altitude_m} step="0.1" value={activeAircraft.altitude_m ?? ''} disabled={!editable || busy} onChange={event => changeAircraft(activeIndex, { altitude_m: event.target.value ? Number(event.target.value) : null })}/></label>
+            <label className={firstMissingKey === 'speed_mps' ? 'first-missing' : undefined}>Speed (m/s) <span className="field-required">*</span><input type="number" min={planLimits?.min_speed_mps ?? 0.1} max={planLimits?.max_speed_mps} step="0.1" value={activeAircraft.speed_mps ?? ''} disabled={!editable || busy} onChange={event => changeAircraft(activeIndex, { speed_mps: event.target.value ? Number(event.target.value) : null })}/></label>
           </div>
-          <label className="scenario-workspace-field">LOITER AT DESTINATION (s){activeAircraft.task_type === 'loiter_hold' ? ' *' : ''}<input type="number" min="0" max="3600" value={activeAircraft.loiter_duration_s} disabled={!editable || busy} onChange={event => changeAircraft(activeIndex, { loiter_duration_s: event.target.value ? Number(event.target.value) : 0 })}/></label>
-          <label className="scenario-workspace-field">RETURN MODE<select value={activeAircraft.return_mode} disabled={!editable || busy} onChange={event => changeAircraft(activeIndex, { return_mode: event.target.value as AircraftPlan['return_mode'] })}>
+          <label className="scenario-workspace-field">Loiter at destination (s){activeAircraft.task_type === 'loiter_hold' ? <> <span className="field-required">*</span></> : null}<input type="number" min="0" max="3600" value={activeAircraft.loiter_duration_s} disabled={!editable || busy} onChange={event => changeAircraft(activeIndex, { loiter_duration_s: event.target.value ? Number(event.target.value) : 0 })}/></label>
+          <label className="scenario-workspace-field">Return mode<select value={activeAircraft.return_mode} disabled={!editable || busy} onChange={event => changeAircraft(activeIndex, { return_mode: event.target.value as AircraftPlan['return_mode'] })}>
             {RETURN_MODES.map(mode => <option key={mode.value} value={mode.value}>{mode.label}</option>)}
           </select></label>
           <div className="scenario-step-actions">
@@ -1413,7 +1413,7 @@ export function ScenarioWorkspace({
           {routeIssues.length > 0 && <div className="scenario-library-error" role="alert"><AlertTriangle size={14}/>The route could not be generated:
             <ul aria-label="Route issues">{routeIssues.map((issue, index) => <li key={`${issue.code}-${index}`}>{issue.message}</li>)}</ul></div>}
           {activeAircraft.route && <div className="scenario-individual-summary" aria-label="Route preview">
-            <b>{activeAircraft.confirmed ? 'MISSION CONFIRMED' : 'ROUTE GENERATED AND VALIDATED'}</b>
+            <b>{activeAircraft.confirmed ? 'Mission confirmed' : 'Route generated and validated'}</b>
             <span>{activeAircraft.route.waypoints.length} waypoints · {(activeAircraft.route.length_m / 1000).toFixed(2)} km · about {(activeAircraft.route.duration_s / 60).toFixed(1)} min{endurance ? ` · aircraft limit ${+(endurance.duration_s / 60).toFixed(2)} min, ${+(endurance.length_m / 1000).toFixed(2)} km` : ''}</span>
             {activeAircraft.route.events.map(event => <span key={event.waypoint_seq}>Simulated {event.type} ({event.payload_category.replace(/_/g, ' ')}) at +{event.planned_time_s} s — logged event only, no release command is sent.</span>)}
             <small>{activeAircraft.route.assumptions}</small>
@@ -1434,7 +1434,7 @@ export function ScenarioWorkspace({
       <header><span className="eyebrow">SECTION C</span><h3 id="scenario-review-heading">Review and validation</h3><p>Review the exact data that will be stored in the immutable version, including every generated waypoint.</p>
         <p className="scenario-attack-pointer">GPS attack experiments are designed in the {onOpenAttackLab ? <button type="button" className="inline-link" onClick={onOpenAttackLab}>{ATTACK_LAB_NAME}</button> : ATTACK_LAB_NAME} after saving.</p></header>
       <div className="scenario-review-summary">
-        <article><b>MISSION</b><span>{title || 'Scenario name missing'}</span>
+        <article><b>Mission</b><span>{title || 'Scenario name missing'}</span>
           <span>{plan.objectives.map(value => MISSION_OBJECTIVES.find(item => item.value === value)?.title ?? value).join(', ') || 'No objectives selected'}</span>
           <span>Area: {!plan.operating_area ? 'not selected' : plan.operating_area.kind === 'circle' ? `circle, radius ${plan.operating_area.radius_m ?? 0} m` : `polygon, ${plan.operating_area.vertices.length} vertices`}</span>
           <span>Limits: max distance {plan.constraints.max_distance_from_start_m ?? 'not set'} m; max altitude {plan.constraints.max_altitude_m ?? 'not set'} m; max duration {plan.max_duration_minutes ?? 'not set'} min</span>
@@ -1461,7 +1461,7 @@ export function ScenarioWorkspace({
         })}
       </div>
       <div className="scenario-review-validation" aria-live="polite">
-        <b>{missionMissing.length ? `${missionMissing.length} ITEM(S) NEED ATTENTION` : 'SCENARIO INPUTS READY FOR DRAFT REVIEW'}</b>
+        <b>{missionMissing.length ? `${missionMissing.length} item(s) need attention` : 'Scenario inputs ready for draft review'}</b>
         {routeWarnings.length > 0 && <ul className="scenario-route-warnings" aria-label="Plan warnings">{routeWarnings.map(item => <li key={`${item.code}-${item.uav_id ?? ''}`}>Warning: {item.message}</li>)}</ul>}
         {missionMissing.length > 0 && <ul>{missionMissing.map(item => <li key={item}>{item}</li>)}</ul>}
         <small>Routes are generated on a local flat-earth approximation for small areas and validated against your limits. They are planning data only and are never uploaded to PX4.</small>
@@ -1485,10 +1485,10 @@ export function ScenarioWorkspace({
               : 'Sends this exact saved version to a General for review. Deploy and Start in simulation stay disabled until a General approves this exact version.'}</small>
           </div>
           {nextAction.reasons.length > 0 && <div className="scenario-next-reasons" id="scenario-next-reasons">
-            <b>UNAVAILABLE BECAUSE</b><ul aria-label="Why the next action is unavailable">{nextAction.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
+            <b>Unavailable because</b><ul aria-label="Why the next action is unavailable">{nextAction.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
           </div>}
           <div className={`scenario-fleet-status ${fleetState}`} aria-label="Fleet verification">
-            <span><b>FLEET VERIFICATION</b><i className={`fleet-pill ${fleetState}`}>{FLEET_VERIFICATION_LABEL[fleetState]}</i></span>
+            <span><b>Fleet verification</b><i className={`fleet-pill ${fleetState}`}>{FLEET_VERIFICATION_LABEL[fleetState]}</i></span>
             <small>{fleetState === 'stale' ? `Last verified ${Math.round((clock - fleetCheck.at) / 1000)} s ago; a result older than ${FLEET_FRESH_MS / 1000} s does not count.` : fleetCheck.detail}
               {' '}Deployment needs every selected aircraft running, sending telemetry and present in Gazebo. The backend checks this again when you deploy.</small>
             <button className="button-secondary" type="button" disabled={!editable || busy || activationBusy || !plan.required_uav_count}

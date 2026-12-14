@@ -1,0 +1,252 @@
+{
+ "note": "Synthetic kinematic comparison (straight legs, constant 8 m/s, no wind, no battery model). Software only; not flight evidence.",
+ "setup": {
+  "trials_per_case": 400,
+  "seed": 20261212,
+  "speed_mps": 8.0,
+  "switch_delay_s": 8.0,
+  "max_takers": 3
+ },
+ "cases": [
+  {
+   "aircraft": 3,
+   "layout": "standby",
+   "text": "others on standby",
+   "remaining_waypoints_median": 4.0,
+   "none": {
+    "coverage_mean": 0.431,
+    "all_covered_share": 0.0,
+    "time_median_s": null,
+    "extra_distance_mean_m": 0.0
+   },
+   "handover": {
+    "coverage_mean": 1.0,
+    "all_covered_share": 1.0,
+    "time_median_s": 98.8,
+    "extra_distance_mean_m": 1073.0
+   },
+   "reallocation": {
+    "coverage_mean": 1.0,
+    "all_covered_share": 1.0,
+    "time_median_s": 99.4,
+    "extra_distance_mean_m": 1035.0
+   },
+   "reallocation_vs_handover": {
+    "faster_share": 0.242,
+    "slower_share": 0.195,
+    "flies_more_share": 0.49
+   },
+   "own_mission_delay_median_s": 0.0,
+   "limit_hit_share": 0.0
+  },
+  {
+   "aircraft": 4,
+   "layout": "standby",
+   "text": "others on standby",
+   "remaining_waypoints_median": 4.0,
+   "none": {
+    "coverage_mean": 0.419,
+    "all_covered_share": 0.0,
+    "time_median_s": null,
+    "extra_distance_mean_m": 0.0
+   },
+   "handover": {
+    "coverage_mean": 1.0,
+    "all_covered_share": 1.0,
+    "time_median_s": 98.4,
+    "extra_distance_mean_m": 1057.0
+   },
+   "reallocation": {
+    "coverage_mean": 1.0,
+    "all_covered_share": 1.0,
+    "time_median_s": 98.8,
+    "extra_distance_mean_m": 1005.0
+   },
+   "reallocation_vs_handover": {
+    "faster_share": 0.37,
+    "slower_share": 0.247,
+    "flies_more_share": 0.427
+   },
+   "own_mission_delay_median_s": 0.0,
+   "limit_hit_share": 0.0
+  },
+  {
+   "aircraft": 5,
+   "layout": "standby",
+   "text": "others on standby",
+   "remaining_waypoints_median": 4.0,
+   "none": {
+    "coverage_mean": 0.431,
+    "all_covered_share": 0.0,
+    "time_median_s": null,
+    "extra_distance_mean_m": 0.0
+   },
+   "handover": {
+    "coverage_mean": 1.0,
+    "all_covered_share": 1.0,
+    "time_median_s": 93.2,
+    "extra_distance_mean_m": 1018.0
+   },
+   "reallocation": {
+    "coverage_mean": 1.0,
+    "all_covered_share": 1.0,
+    "time_median_s": 90.8,
+    "extra_distance_mean_m": 970.0
+   },
+   "reallocation_vs_handover": {
+    "faster_share": 0.393,
+    "slower_share": 0.245,
+    "flies_more_share": 0.438
+   },
+   "own_mission_delay_median_s": 0.0,
+   "limit_hit_share": 0.0
+  },
+  {
+   "aircraft": 3,
+   "layout": "mixed",
+   "text": "one standby, the rest flying own routes",
+   "remaining_waypoints_median": 4.0,
+   "none": {
+    "coverage_mean": 0.421,
+    "all_covered_share": 0.0,
+    "time_median_s": null,
+    "extra_distance_mean_m": 0.0
+   },
+   "handover": {
+    "coverage_mean": 1.0,
+    "all_covered_share": 1.0,
+    "time_median_s": 98.2,
+    "extra_distance_mean_m": 1078.0
+   },
+   "reallocation": {
+    "coverage_mean": 1.0,
+    "all_covered_share": 1.0,
+    "time_median_s": 153.3,
+    "extra_distance_mean_m": 761.0
+   },
+   "reallocation_vs_handover": {
+    "faster_share": 0.168,
+    "slower_share": 0.79,
+    "flies_more_share": 0.033
+   },
+   "own_mission_delay_median_s": 83.5,
+   "limit_hit_share": 0.0
+  },
+  {
+   "aircraft": 4,
+   "layout": "mixed",
+   "text": "one standby, the rest flying own routes",
+   "remaining_waypoints_median": 4.0,
+   "none": {
+    "coverage_mean": 0.411,
+    "all_covered_share": 0.0,
+    "time_median_s": null,
+    "extra_distance_mean_m": 0.0
+   },
+   "handover": {
+    "coverage_mean": 1.0,
+    "all_covered_share": 1.0,
+    "time_median_s": 96.5,
+    "extra_distance_mean_m": 1051.0
+   },
+   "reallocation": {
+    "coverage_mean": 1.0,
+    "all_covered_share": 1.0,
+    "time_median_s": 146.1,
+    "extra_distance_mean_m": 567.0
+   },
+   "reallocation_vs_handover": {
+    "faster_share": 0.233,
+    "slower_share": 0.748,
+    "flies_more_share": 0.007
+   },
+   "own_mission_delay_median_s": 55.8,
+   "limit_hit_share": 0.0
+  },
+  {
+   "aircraft": 5,
+   "layout": "mixed",
+   "text": "one standby, the rest flying own routes",
+   "remaining_waypoints_median": 4.0,
+   "none": {
+    "coverage_mean": 0.419,
+    "all_covered_share": 0.0,
+    "time_median_s": null,
+    "extra_distance_mean_m": 0.0
+   },
+   "handover": {
+    "coverage_mean": 1.0,
+    "all_covered_share": 1.0,
+    "time_median_s": 100.2,
+    "extra_distance_mean_m": 1072.0
+   },
+   "reallocation": {
+    "coverage_mean": 1.0,
+    "all_covered_share": 1.0,
+    "time_median_s": 138.3,
+    "extra_distance_mean_m": 531.0
+   },
+   "reallocation_vs_handover": {
+    "faster_share": 0.253,
+    "slower_share": 0.733,
+    "flies_more_share": 0.003
+   },
+   "own_mission_delay_median_s": 52.5,
+   "limit_hit_share": 0.0
+  },
+  {
+   "aircraft": 3,
+   "layout": "all_flying",
+   "text": "no standby: all others flying",
+   "remaining_waypoints_median": 4.0,
+   "none": {
+    "coverage_mean": 0.425,
+    "all_covered_share": 0.0,
+    "time_median_s": null,
+    "extra_distance_mean_m": 0.0
+   },
+   "handover": {
+    "coverage_mean": 0.425,
+    "all_covered_share": 0.0,
+    "time_median_s": null,
+    "extra_distance_mean_m": 0.0
+   },
+   "reallocation": {
+    "coverage_mean": 1.0,
+    "all_covered_share": 1.0,
+    "time_median_s": 149.4,
+    "extra_distance_mean_m": 636.0
+   },
+   "reallocation_vs_handover": null,
+   "own_mission_delay_median_s": 71.1,
+   "limit_hit_share": 0.0
+  },
+  {
+   "aircraft": 4,
+   "layout": "all_flying",
+   "text": "no standby: all others flying",
+   "remaining_waypoints_median": 4.0,
+   "none": {
+    "coverage_mean": 0.403,
+    "all_covered_share": 0.0,
+    "time_median_s": null,
+    "extra_distance_mean_m": 0.0
+   },
+   "handover": {
+    "coverage_mean": 0.403,
+    "all_covered_share": 0.0,
+    "time_median_s": null,
+    "extra_distance_mean_m": 0.0
+   },
+   "reallocation": {
+    "coverage_mean": 1.0,
+    "all_covered_share": 1.0,
+    "time_median_s": 139.3,
+    "extra_distance_mean_m": 524.0
+   },
+   "reallocation_vs_handover": null,
+   "own_mission_delay_median_s": 51.0,
+   "limit_hit_share": 0.0
+  }
+ ]
+}

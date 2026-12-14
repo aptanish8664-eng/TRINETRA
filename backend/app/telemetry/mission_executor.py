@@ -1,4 +1,4 @@
-"""Fixed-command Windows-to-WSL adapter for the allowlisted SITL mission executor.
+"""Fixed-command adapter for the allowlisted SITL mission executor (reached through app/sim_runner.py: WSL, this machine or SSH).
 
 Like the fleet manager adapter: the backend can only run one script with a fixed action and validated arguments.
 A mission is passed on standard input as JSON built from numbers (see app/mission_execution/items.py); the
@@ -13,9 +13,10 @@ import threading
 import time
 from typing import Any
 
-from .fleet_manager import FLEET_CAPACITY, PX4_ROOT, WSL_DISTRIBUTION
+from .. import sim_runner
+from .fleet_manager import FLEET_CAPACITY, PX4_ROOT, WSL_DISTRIBUTION  # noqa: F401  (kept for compatibility)
 
-WSL_EXECUTOR_PATH = "/mnt/d/TRINETRA/backend/tools/wsl_mission_executor.py"
+WSL_EXECUTOR_PATH = f"{sim_runner.WSL_DEFAULT_TOOLS_DIR}/{sim_runner.MISSION_EXECUTOR_TOOL}"   # today's Windows value, for reference
 _ACTIONS = {"start", "status", "status-batch", "pause", "resume", "abort", "land", "disarm", "cleanup", "end"}
 _EXECUTION_ID = re.compile(r"^[0-9a-f]{32}$")
 
@@ -26,8 +27,8 @@ def build_executor_command(action: str, *, instance: int = 0, execution_id: str 
         raise ValueError("unsupported executor operation")
     if isinstance(instance, bool) or not isinstance(instance, int) or not 0 <= instance < FLEET_CAPACITY:
         raise ValueError("instance must be within the fleet capacity")
-    command = ["wsl.exe", "--distribution", WSL_DISTRIBUTION, "--exec", "python3", WSL_EXECUTOR_PATH, action,
-               "--instance", str(instance), "--px4-root", PX4_ROOT]
+    runner = sim_runner.get_runner()
+    command = [action, "--instance", str(instance), "--px4-root", runner.px4_root]   # wrapped for the simulator host on return
     if action == "status-batch":
         raise ValueError("status-batch is built by build_batch_command")
     if action in {"pause", "resume", "abort"} or (action == "land" and execution_id is not None):
@@ -43,7 +44,7 @@ def build_executor_command(action: str, *, instance: int = 0, execution_id: str 
             command.extend(("--events-after", str(events_after)))
     elif events_after is not None:
         raise ValueError("events_after is only accepted by status")
-    return command
+    return runner.tool_command(sim_runner.MISSION_EXECUTOR_TOOL, command)
 
 
 def build_batch_command(pairs: list[tuple[int, int]]) -> list[str]:
@@ -55,8 +56,9 @@ def build_batch_command(pairs: list[tuple[int, int]]) -> list[str]:
             raise ValueError("instance must be within the fleet capacity")
         if isinstance(after, bool) or not isinstance(after, int) or not -1 <= after <= 10_000_000:
             raise ValueError("events_after must be an integer")
-    return ["wsl.exe", "--distribution", WSL_DISTRIBUTION, "--exec", "python3", WSL_EXECUTOR_PATH, "status-batch", "--batch",
-            ",".join(f"{instance}:{after}" for instance, after in pairs), "--px4-root", PX4_ROOT]
+    runner = sim_runner.get_runner()
+    return runner.tool_command(sim_runner.MISSION_EXECUTOR_TOOL, ["status-batch", "--batch",
+                               ",".join(f"{instance}:{after}" for instance, after in pairs), "--px4-root", runner.px4_root])
 
 
 # Status reads are shared. Every page, every poll and every run used to start its own wsl.exe (about 0.3-0.5 s each, several a second with a few aircraft flying), which
@@ -132,7 +134,9 @@ def _run_batch(pairs: list[tuple[int, int]], timeout_seconds: int) -> dict[int, 
     def failed(text: str, code: str = "executor_unreachable") -> dict[int, dict[str, Any]]:
         return {instance: {"failure": text, "failure_code": code} for instance, _after in pairs}
     try:
-        result = subprocess.run(build_batch_command(pairs), capture_output=True, text=True, timeout=timeout_seconds, check=False)
+        result = sim_runner.get_runner().run(build_batch_command(pairs), timeout=timeout_seconds, runner=subprocess.run)
+    except sim_runner.SimRunnerConfigError as exc:
+        return failed(f"Simulator backend is not configured: {exc}")
     except (OSError, subprocess.TimeoutExpired) as exc:
         return failed(f"WSL mission executor could not complete: {type(exc).__name__}")
     try:
@@ -150,12 +154,15 @@ def invoke_mission_executor(action: str, *, instance: int = 0, execution_id: str
                             timeout_seconds: int = 20) -> dict[str, Any]:
     if (action == "start") != (mission is not None):
         raise ValueError("a mission is required for start and only for start")
-    command = build_executor_command(action, instance=instance, execution_id=execution_id, events_after=events_after)
+    try:
+        command = build_executor_command(action, instance=instance, execution_id=execution_id, events_after=events_after)
+    except sim_runner.SimRunnerConfigError as exc:
+        return {"failure": f"Simulator backend is not configured: {exc}", "failure_code": "executor_unreachable"}
     if action == "status":                                   # read-only: shared with every other recent reader
         return _shared_status(instance, events_after, timeout_seconds)
     try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=timeout_seconds, check=False,
-                                input=json.dumps(mission, allow_nan=False) if mission is not None else None)
+        result = sim_runner.get_runner().run(command, timeout=timeout_seconds, runner=subprocess.run,
+                                             input=json.dumps(mission, allow_nan=False) if mission is not None else None)
     except (OSError, subprocess.TimeoutExpired) as exc:
         return {"failure": f"WSL mission executor could not complete: {type(exc).__name__}", "failure_code": "executor_unreachable"}
     try:

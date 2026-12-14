@@ -118,6 +118,75 @@ export interface ThreatSummary {
   acknowledgements: Array<{ aircraft_id: string; at: string; by: string; reminder_probability: number }>
   thresholds: { watch: number; act: number; confirmed: number }; explanation: Record<ThreatLevel, string>
   probability_series: Array<{ t: number; p: number }>; story: StoryEvent[]; monitor_ready: boolean; note: string
+  /** Routes flown now that are NOT the approved plan's (a hand-over or a resume from the air): runtime assignments. Absent on older backends. */
+  runtime_routes?: RuntimeRoute[]
+  /** `probability` is the model's value unless `probability_source` is "cross_check" (the cooperative cross-check, SIMULATED ranging, raised it). */
+  model_probability?: number | null; probability_source?: 'model' | 'cross_check' | null
+  cross_check_by_aircraft?: Record<string, CrossCheckBrief>
+  /** Aircraft a reallocation proposal can be asked for (Suspected or above, holding or returning). The proposal is computed only when opened. */
+  reallocation?: { enabled: boolean; aircraft: Array<{ aircraft_id: string; why: string }> }
+}
+export interface CrossCheckBrief {
+  state: 'active' | 'warming_up' | 'inactive' | 'no_ranging'; mode: 'on' | 'evidence' | 'off'; probability: number | null; score: number | null
+  attributable?: boolean; fleet_size: number; reason: string | null; inactive_reason?: string
+}
+export interface RuntimeRoute {
+  aircraft_id: string; run_id: string; covering: string | null; kind: 'handover' | 'resume' | 'reallocation'
+  waypoints: Array<{ latitude: number; longitude: number; altitude_m: number; action: string }>
+}
+export interface ReplayFlightSummary {
+  deployment_id: string
+  /** 1-based number of this flight within its mission (a mission flown again after it finished is a new flight). */
+  flight: number; flights_of_mission: number
+  title: string | null; version: number | null; deployed_at: string; first_run_at: string; last_finished_at: string | null; runs: number; aircraft: string[]; active: boolean; track_samples: number
+}
+export type ReplayLevel = 'clear' | 'watch' | 'suspected' | 'confirmed'
+export interface ReplayWaypoint { latitude: number; longitude: number; altitude_m: number | null; action: string | null }
+export interface ReplayFlight {
+  deployment_id: string; flight: number; flights_of_mission: number; title: string | null; version: number | null; start_at: string; end_at: string
+  aircraft: Array<{
+    aircraft_id: string; planned_role: string | null; in_plan: boolean
+    /** PLANNED data: the approved plan's route. */
+    planned_route: ReplayWaypoint[]; planned_route_source: 'planned'
+    runs: Array<{ id: string; state: string; reason: string; started_at: string; finished_at: string | null }>
+    /** FLOWN data: [time ISO, latitude, longitude, relative altitude m, run id], 1 Hz. Empty when nothing was recorded. */
+    track: Array<[string, number, number, number | null, string]>; track_source: 'flown'
+  }>
+  /** PLANNED data: routes assigned at run time by a hand-over or a resume from the air. */
+  runtime_routes: Array<{ aircraft_id: string; run_id: string; covering: string | null; source: 'planned_at_runtime'; waypoints: ReplayWaypoint[] }>
+  levels: Array<{ at: string; aircraft_id: string; level: ReplayLevel; probability: number | null; tier: string | null; text: string }>
+  actions: Array<{ at: string; kind: string; event_type: string; aircraft_id: string | null; outcome: string; by: string | null; text: string; taker: string | null }>
+  attacks: Array<{ aircraft_id: string; type: string | null; start_at: string; end_at: string | null; source: 'attack_lab_record' | 'audit'; how: string; outcome?: string | null; magnitude?: number | null }>
+  flight_events: Array<{ at: string; aircraft_id: string; run_id: string; type: string; message: string }>
+  notes: string[]
+}
+export type HandoverStepStatus = 'pending' | 'running' | 'ok' | 'failed' | 'skipped' | 'warning'
+export interface HandoverStep { key: string; label: string; status: HandoverStepStatus; detail: string; started_at: string | null; finished_at: string | null }
+export interface HandoverJob {
+  id: string; deployment_id: string; aircraft_id: string; taker: string; original: OriginalChoice
+  /** running: handing over; handed_over: the taker flies, the original is being brought to safety; completed / failed: finished. */
+  state: 'running' | 'handed_over' | 'completed' | 'failed'
+  outcome: string; created_at: string; finished_at: string | null; by: string; rejoin: RejoinPoint; steps: HandoverStep[]
+  result: { message: string } | null; error: { code: string; message: string } | null
+  /** "reallocation" jobs command several takers. Absent on older backends. */
+  kind?: 'handover' | 'reallocation'; takers?: string[]
+}
+export type ReallocationOriginal = 'hold' | 'return_to_launch' | 'land' | 'as_is'
+export interface ProposalWaypoint { latitude: number; longitude: number; altitude_m: number; action: string; inserted?: boolean; from_waypoint?: number }
+export interface ReallocationAssignment {
+  taker: string; role: string | null; new_role: string; state: string; battery_percent: number | null; has_own_route: boolean
+  waypoints_taken: number[]; runs: Array<{ from_waypoint: number; to_waypoint: number; inserted_after: string; extra_m: number }>
+  altitude_m: number; speed_mps: number; extra_distance_m: number; extra_time_s: number; route_length_m: number; route_time_s: number
+  endurance_estimate_s: number; endurance_note: string; route: ProposalWaypoint[]
+}
+export interface ReallocationProposal {
+  aircraft_id: string; deployment_id: string; lost_role: string | null; run_state: string | null; rejoin: RejoinPoint
+  tasks: Array<{ waypoint_number: number; action: string; hover_s: number }>; fingerprint: string
+  assignments: ReallocationAssignment[]; not_covered: Array<{ waypoint_number: number | string; why: string }>
+  excluded: Array<{ aircraft_id: string; why: string[] }>; considered: string[]; warnings: string[]
+  totals: { extra_distance_m: number; waypoints_assigned: number; waypoints_total: number; finish_estimate_s: number | null }
+  rules: string[]; status: 'proposal'; approved: false; note: string
+  original_choices: Array<{ value: ReallocationOriginal; label: string }>
 }
 export interface RejoinPoint { index: number; waypoint_number: number; of: number; latitude: number; longitude: number; altitude_m: number; distance_m: number | null; why: string; is_landing: boolean; remaining_waypoints: number }
 export interface ResumePreview { aircraft_id: string; deployment_id: string; run_state: string | null; airborne: boolean | null; rejoin: RejoinPoint; how: string; allowed: boolean; reason: string | null }
@@ -382,6 +451,20 @@ export const api = {
   reassignOptions: (aircraftId: string, deploymentId: string) => request<ReassignOptions>(`/api/mission-control/aircraft/${encodeURIComponent(aircraftId)}/reassign-options?deployment_id=${encodeURIComponent(deploymentId)}`),
   reassign: (aircraftId: string, deploymentId: string, taker: string, original: OriginalChoice) =>
     request<{ message: string; steps: string[]; original_result: string; new_roles: Record<string, string> }>(`/api/mission-control/aircraft/${encodeURIComponent(aircraftId)}/reassign`, { method: 'POST', body: JSON.stringify({ deployment_id: deploymentId, taker, original, confirm: true }) }),
+  /** The same hand-over as `reassign`, as a background job: 202 with the job, then follow it with `handoverJob`. */
+  startHandover: (aircraftId: string, deploymentId: string, taker: string, original: OriginalChoice) =>
+    request<{ job: HandoverJob }>(`/api/mission-control/aircraft/${encodeURIComponent(aircraftId)}/handover`, { method: 'POST', body: JSON.stringify({ deployment_id: deploymentId, taker, original, confirm: true }) }),
+  handoverJob: (jobId: string) => request<{ job: HandoverJob }>(`/api/mission-control/handover-jobs/${encodeURIComponent(jobId)}`),
+  /** A proposal only (read-only): nothing is commanded until `approveReallocation` is called with its fingerprint. */
+  reallocationProposal: (aircraftId: string, deploymentId: string) =>
+    request<{ proposal: ReallocationProposal }>(`/api/mission-control/aircraft/${encodeURIComponent(aircraftId)}/reallocation-proposal?deployment_id=${encodeURIComponent(deploymentId)}`),
+  approveReallocation: (aircraftId: string, deploymentId: string, fingerprint: string, original: ReallocationOriginal) =>
+    request<{ job: HandoverJob }>(`/api/mission-control/aircraft/${encodeURIComponent(aircraftId)}/reallocation`, { method: 'POST', body: JSON.stringify({ deployment_id: deploymentId, fingerprint, original, confirm: true }) }),
+  replayFlights: () => request<{ flights: ReplayFlightSummary[] }>('/api/replay/flights'),
+  /** Without `flight` the server returns the mission's latest flight. */
+  replayFlight: (deploymentId: string, flight?: number) =>
+    request<ReplayFlight>(`/api/replay/flights/${encodeURIComponent(deploymentId)}${flight ? `?flight=${flight}` : ''}`),
+  handoverJobs: (deploymentId: string) => request<{ jobs: HandoverJob[] }>(`/api/mission-control/handover-jobs?deployment_id=${encodeURIComponent(deploymentId)}`),
   respond: (aircraftId: string, action: 'hold' | 'return_to_launch' | 'land_here' | 'resume') =>
     request<{ message: string }>('/api/research/responses', { method: 'POST', body: JSON.stringify({ aircraft_id: aircraftId, action, confirm: true }) }),
   switchPrimary: (aircraftId: string, candidate: string) =>

@@ -1,29 +1,29 @@
 .threat-panel{padding-bottom:14px;min-width:0}
 .threat-controls{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;padding:0 14px 10px}
-.threat-controls label{display:grid;gap:4px;color:var(--muted);font:9px var(--mono)}.threat-controls select{min-height:32px;background:var(--bg2);color:var(--text);border:1px solid var(--border);padding:0 8px}
-.threat-clock{color:var(--ice);font:10px var(--mono)}
+.threat-controls label{display:grid;gap:4px;font-family:var(--font-sans);font-size:var(--fs-xs);font-weight:var(--fw-semibold);letter-spacing:var(--tracking-caps);color:var(--text-3)}.threat-controls select{min-height:32px;background:var(--field-bg);color:var(--field-text);border:1px solid var(--field-line);padding:0 8px;border-radius:var(--field-radius)}
+.threat-clock{color:var(--ice);font-family:var(--font-mono);font-size:var(--fs-xs);letter-spacing:.02em}
 .threat-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;padding:0 14px}
-.threat-card{display:grid;gap:8px;padding:12px;border:1px solid var(--border);border-left-width:4px;border-radius:4px;background:var(--bg2);min-width:0;font-size:12px}
+.threat-card{display:grid;gap:8px;padding:12px;border:1px solid var(--border);border-left-width:4px;border-radius:4px;background:var(--bg2);min-width:0;font-family:var(--font-sans);font-size:var(--fs-help);letter-spacing:normal;line-height:1.5}
 .threat-card.tier-low{border-left-color:var(--green)}.threat-card.tier-medium{border-left-color:var(--amber)}.threat-card.tier-high{border-left-color:#ff9d5c}.threat-card.tier-critical{border-left-color:var(--red)}
 .threat-card.highlight{box-shadow:0 0 0 1px rgba(255,157,92,.5)}
-.threat-card header{display:flex;align-items:center;gap:8px}.threat-card header b{flex:1}.threat-card header small{color:var(--muted);font:9px var(--mono)}
-.threat-tier{padding:2px 9px;border:1px solid var(--border);border-radius:10px;font:10px var(--mono);letter-spacing:.08em}.threat-tier.muted{color:var(--muted)}
+.threat-card header{display:flex;align-items:center;gap:8px}.threat-card header b{flex:1}.threat-card header small{color:var(--muted);font-family:var(--font-mono);font-size:var(--fs-xs);letter-spacing:.02em}
+.threat-tier{padding:2px 9px;border:1px solid var(--border);border-radius:10px;font-family:var(--font-mono);font-size:var(--fs-xs);letter-spacing:.02em}.threat-tier.muted{color:var(--muted)}
 .threat-gauge-row{display:grid;grid-template-columns:minmax(0,1fr) auto 90px;gap:10px;align-items:center}
 .threat-gauge{height:10px;border-radius:5px;background:var(--bg);border:1px solid var(--border);overflow:hidden}.threat-gauge i{display:block;height:100%}
 .threat-gauge-row strong{font-size:20px}.threat-spark{width:90px;height:28px}
-.threat-labels{margin:0;color:var(--muted);font:9px var(--mono)}
-.threat-values{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0}.threat-values div{padding:6px;border:1px solid var(--border);border-radius:3px}.threat-values dt{font:9px var(--mono);color:var(--muted)}.threat-values dd{margin:2px 0 0;font-size:13px}
+.threat-labels{margin:0;color:var(--muted);font-family:var(--font-mono);font-size:var(--fs-xs);letter-spacing:.02em}
+.threat-values{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0}.threat-values div{padding:6px;border:1px solid var(--border);border-radius:3px}.threat-values dt{font-family:var(--font-sans);font-size:var(--fs-xs);font-weight:var(--fw-semibold);letter-spacing:var(--tracking-caps);color:var(--text-3)}.threat-values dd{margin:2px 0 0;font-size:13px}
 .threat-evidence{margin:0;padding-left:16px;display:grid;gap:4px}.threat-calm{margin:0;color:var(--green)}
 .threat-recommend{margin:0}.threat-recommend small{color:var(--muted)}
 .threat-options{display:flex;flex-wrap:wrap;gap:6px}
-.threat-options button{min-height:28px;padding:0 9px;border:1px solid var(--border);border-radius:3px;background:var(--bg);color:var(--ice);font:10px var(--mono);cursor:pointer}
+.threat-options button{min-height:28px;padding:0 9px;border:1px solid var(--border);border-radius:3px;background:var(--bg);color:var(--ice);cursor:pointer;font-family:var(--font-sans);font-size:var(--fs-help);font-weight:var(--fw-bold);letter-spacing:var(--tracking-caps)}
 .threat-options button.selected{border-color:var(--cyan);background:rgba(85,217,255,.12)}.threat-options button:disabled{opacity:.45;cursor:not-allowed}
 .threat-confirm{display:grid;gap:7px;padding:10px;border:1px solid var(--cyan);border-radius:4px;background:rgba(85,217,255,.06)}.threat-confirm p{margin:0}
 .threat-confirm fieldset{display:grid;gap:5px;border:1px solid var(--border);padding:8px}.threat-confirm label.ineligible{opacity:.6}
 .threat-confirm-actions{display:flex;gap:8px;flex-wrap:wrap}
 .threat-empty{margin:0;color:var(--muted)}.threat-error{margin:0;color:var(--red)}.threat-recorded{margin:0;color:var(--green)}
-.threat-history{margin:0;padding-left:16px;display:grid;gap:3px;color:var(--muted);font-size:11px}.threat-card footer{color:var(--muted);font:9px var(--mono)}
-.threat-strips{display:grid;gap:5px;padding:10px 14px 0}.threat-strip{display:grid;grid-template-columns:70px minmax(0,1fr);gap:8px;align-items:center;font-size:11px}
+.threat-history{margin:0;padding-left:16px;display:grid;gap:3px;color:var(--muted);font-family:var(--font-sans);font-size:var(--fs-help);letter-spacing:normal;line-height:1.5}.threat-card footer{font-family:var(--font-mono);font-size:var(--fs-xs);letter-spacing:.02em;color:var(--text-3)}
+.threat-strips{display:grid;gap:5px;padding:10px 14px 0}.threat-strip{display:grid;grid-template-columns:70px minmax(0,1fr);gap:8px;align-items:center;font-family:var(--font-sans);font-size:var(--fs-help);letter-spacing:normal;line-height:1.5}
 .threat-strip span{display:flex;gap:1px;height:12px}.threat-strip i{flex:1;max-width:8px}
 .threat-evaluation{margin:12px 14px 0;padding:12px;border:1px solid var(--border);border-radius:4px;background:var(--bg2)}.threat-evaluation h4{margin:0 0 6px}
 .threat-banner{display:flex;align-items:center;gap:12px;margin:0 14px 10px;padding:10px 12px;border:1px solid var(--red);background:rgba(255,77,90,.12);border-radius:4px}.threat-banner button{margin-left:auto}
@@ -37,16 +37,16 @@
 /* Idle: one slim line, never an empty box. */
 .threat-monitor.idle{padding-bottom:0}
 .threat-monitor.idle .panel-heading{flex-wrap:wrap;gap:6px 14px}
-.threat-waiting{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:0;min-width:0;font-size:12px}
+.threat-waiting{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:0;min-width:0;font-family:var(--font-sans);font-size:var(--fs-label);letter-spacing:normal;line-height:1.5}
 .threat-waiting span{color:var(--ice)}.threat-waiting small{color:var(--muted)}
-.threat-waiting button,.threat-hide{min-height:24px;padding:0 8px;font:10px var(--mono)}
+.threat-waiting button,.threat-hide{min-height:24px;padding:0 8px;font-family:var(--font-sans);font-size:var(--fs-help);font-weight:var(--fw-bold);letter-spacing:var(--tracking-caps)}
 .threat-hide{margin-left:10px}
 .threat-live-item{display:grid;gap:6px;min-width:0}
-.threat-live-note{margin:0;padding:8px 12px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);font-size:12px;color:var(--muted)}
+.threat-live-note{margin:0;padding:8px 12px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--muted);font-family:var(--font-sans);font-size:var(--fs-help);letter-spacing:normal;line-height:1.5}
 .threat-live-note b{color:var(--text);margin-right:6px}
 .threat-live-note.amber{border-color:var(--amber);color:var(--text);background:rgba(255,190,85,.08)}
 .threat-live-note ul{margin:6px 0 0;padding-left:16px;display:grid;gap:4px}
-.threat-rule{margin:0;color:var(--muted);font-size:11px}
+.threat-rule{margin:0;color:var(--muted);font-family:var(--font-sans);font-size:var(--fs-help);letter-spacing:normal;line-height:1.5}
 
 /* Part 4: real single-aircraft responses */
 .threat-sound { display: inline-flex; gap: 6px; align-items: center; font-size: 11px; opacity: 0.8; cursor: pointer; }
@@ -62,3 +62,5 @@
 .continuity.completed .continuity-status { color: #4fb286; }
 .continuity.degraded .continuity-status { color: #e0b341; }
 .continuity.failed .continuity-status { color: #e5484d; }
+
+.threat-panel .mc-note{font-family:var(--font-sans);font-size:var(--fs-help);letter-spacing:normal;line-height:1.5;color:var(--text-2)}

@@ -1,0 +1,79 @@
+/* Shared base for controls and type, from the tokens in design-tokens.css. Loaded after forms.css (main.tsx), so it applies on every page.
+   Styling only: nothing here changes what a control does.
+
+   :not(#\#) adds the weight of an id to a selector without matching anything extra. The pages size their fields with many class rules,
+   (".x .y input{width:100%;...}"), and checkboxes and radios must keep their own size whatever those rules say. */
+
+/* ---- checkboxes and radios: dark, custom, with checked, hover, focus and disabled states ---------------------------------------- */
+:is(input[type="checkbox"], input[type="radio"]):not(#\#) {
+  appearance: none; -webkit-appearance: none;
+  flex: none; display: inline-grid; place-content: center;
+  width: var(--check-size); height: var(--check-size); min-width: var(--check-size); min-height: var(--check-size);
+  margin: 2px 0 0; padding: 0;
+  border: 1.5px solid #5f84a2; border-radius: 4px;
+  background: var(--field-bg-solid); color: #04121c;
+  cursor: pointer; vertical-align: -3px;
+  transition: border-color .15s, background-color .15s, box-shadow .15s;
+}
+input[type="radio"]:not(#\#) { border-radius: 50%; }
+/* the tick and the dot are drawn by the box itself, so nothing extra goes in the markup */
+input[type="checkbox"]:not(#\#)::before {
+  content: ""; width: 10px; height: 10px; transform: scale(0); transition: transform .12s;
+  clip-path: polygon(14% 44%, 0 60%, 40% 100%, 100% 22%, 86% 8%, 38% 70%);
+  background: currentColor;
+}
+input[type="radio"]:not(#\#)::before {
+  content: ""; width: 8px; height: 8px; border-radius: 50%; transform: scale(0); transition: transform .12s; background: currentColor;
+}
+:is(input[type="checkbox"], input[type="radio"]):not(#\#):checked { border-color: var(--accent); background: var(--accent); }
+:is(input[type="checkbox"], input[type="radio"]):not(#\#):checked::before { transform: scale(1); }
+input[type="checkbox"]:not(#\#):indeterminate { border-color: var(--accent); background: var(--accent); }
+input[type="checkbox"]:not(#\#):indeterminate::before { transform: scale(1); clip-path: inset(40% 10%); }
+:is(input[type="checkbox"], input[type="radio"]):not(#\#):hover:not(:disabled) { border-color: var(--accent-strong); box-shadow: 0 0 0 4px var(--accent-soft); }
+:is(input[type="checkbox"], input[type="radio"]):not(#\#):focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
+:is(input[type="checkbox"], input[type="radio"]):not(#\#):disabled { opacity: .45; cursor: not-allowed; }
+@media (forced-colors: active) { :is(input[type="checkbox"], input[type="radio"]):not(#\#) { appearance: auto; -webkit-appearance: auto; } }
+
+/* ---- selects: the dark box with a drawn chevron instead of the light system arrow -------------------------------------------- */
+select:not([multiple]):not([size]):not(#\#) {
+  appearance: none; -webkit-appearance: none;
+  padding-right: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23a3b8c8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center; background-size: 12px 8px;
+  cursor: pointer;
+}
+select:not([multiple]):not([size]):not(#\#):disabled { cursor: not-allowed; }
+.access-input select:not(#\#) { padding-right: 24px; background-position: right 2px center; }
+
+/* ---- required markers, units and field errors ------------------------------------------------------------------------------- */
+.field-required { color: #ff9ca2; font-weight: var(--fw-bold); }   /* 7.9 : 1 on a panel */
+.field-unit { color: var(--text-3); font-family: var(--font-mono); font-size: var(--fs-help); }
+[aria-invalid="true"] + small, .field-error { color: #ffadb4; }
+
+/* ---- shared type: kicker labels ("eyebrows") are readable small caps, not 8-10 px monospace ------------------------------------ */
+.eyebrow { font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-semibold); letter-spacing: var(--tracking-caps); line-height: 1.3; }
+
+/* ---- shared page chrome: header navigation, page heading and footer --------------------------------------------------------- */
+/* the nav labels are written "Mission Control" in the markup; they were upper-cased in 9-10 px monospace. Mixed-case 14 px sans is
+   both easier to read and narrower, so the bar still fits on one row at 1280 px. */
+.main-nav button { font-family: var(--font-sans); font-size: var(--fs-label); font-weight: var(--fw-semibold); letter-spacing: normal; text-transform: none; color: var(--text-2); }
+.main-nav button:hover { color: var(--text-1); }
+.main-nav button.active { color: var(--text-1); }
+.access-nav-button { font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: var(--tracking-caps); }
+.connection-pill { font-family: var(--font-mono); font-size: 11px; letter-spacing: .04em; }
+.breadcrumb { font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-semibold); letter-spacing: var(--tracking-caps); color: var(--text-3); }
+.breadcrumb b { color: var(--text-2); }
+.section-title p { font-size: var(--fs-label); color: var(--text-2); }
+.workspace-head-right .mono.tiny { font-size: 11px; color: var(--text-3); }
+.count-tag { font-size: 11px; padding: 1px 6px; border-radius: var(--radius-sm); vertical-align: 1px; }
+.footer { flex-wrap: wrap; row-gap: 6px; font-family: var(--font-sans); font-size: var(--fs-xs); letter-spacing: .02em; text-transform: none; color: var(--text-3); }
+
+/* ---- shared buttons and panel kickers -------------------------------------------------------------------------------------- */
+/* .app-shell raises these above the many page rules that shrank buttons to 7-10 px monospace; pages may still make a button larger. */
+.app-shell :is(.button-primary, .button-secondary, .button-quiet, .control-button) {
+  font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: var(--tracking-caps); line-height: 1.2;
+}
+.app-shell .scenario-lab-workspace .button-primary { font-size: var(--fs-label); }      /* the step's main action stays the largest */
+.app-shell .scenario-lab-workspace .button-secondary { font-size: var(--fs-help); }
+.app-shell :is(.panel-heading, .chart-head) .eyebrow { font-size: var(--fs-xs); }
+.app-shell .panel-heading h3 { font-size: var(--fs-lead); letter-spacing: -.01em; }   /* panel titles; Mission Control sets its own, larger */

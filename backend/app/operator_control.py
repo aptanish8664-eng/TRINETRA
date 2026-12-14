@@ -9,7 +9,9 @@ POST /api/mission-control/aircraft/{id}/continue-monitoring    acknowledge, keep
 GET  /api/mission-control/aircraft/{id}/resume-preview         which waypoint the aircraft would rejoin its route at, and why
 POST /api/mission-control/aircraft/{id}/resume-on-track        put the aircraft back on its mission from that point
 GET  /api/mission-control/aircraft/{id}/reassign-options       every other aircraft with role, state, battery, link and distance from the task; not-ready ones flagged
-POST /api/mission-control/aircraft/{id}/reassign               hand the remaining route to a chosen aircraft, and decide what the original does
+POST /api/mission-control/aircraft/{id}/reassign               hand the remaining route to a chosen aircraft, and decide what the original does (synchronous, as before)
+POST /api/mission-control/aircraft/{id}/handover               the same hand-over as a background job with visible steps (202); app/handover.py
+GET  /api/mission-control/handover-jobs/{job_id}               one hand-over job's steps; GET /api/mission-control/handover-jobs?deployment_id= lists them
 """
 from __future__ import annotations
 
@@ -23,12 +25,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import execution_routes as execution
-from . import operator_state, research_routes
+from . import handover, operator_state, research_routes
 from .auth_routes import require_csrf, require_permission
 from .authorization import Permission
 from .mission_planning.geometry import distance_m
 from .persistence.database import active_mission_execution, add_audit_event, deployment_mission_executions, record_research_decision, update_mission_execution
-from .research import continuity, suggestions
+from .research import continuity, cross_check, suggestions
 from .security import AuthContext
 from .telemetry.mission_executor import invoke_mission_executor
 
@@ -129,8 +131,9 @@ def _progress_of(deployment_id: str, aircraft_id: str) -> tuple[Optional[dict[st
 RUN_START_WAIT_S = 40.0
 
 
-def _await_executing(run_id: str, seconds: float = RUN_START_WAIT_S) -> tuple[bool, str, str]:
-    """Wait until a run really is flying (or has failed). A hand-over is only reported as done once the taker's run is executing: (ok, state, reason)."""
+def _await_executing(run_id: str, seconds: float = RUN_START_WAIT_S, *, tolerate_link_lost: bool = False) -> tuple[bool, str, str]:
+    """Wait until a run really is flying (or has failed). A hand-over is only reported as done once the taker's run is executing: (ok, state, reason).
+    `tolerate_link_lost`: keep waiting through `link_lost` (the executor reports it while PX4's heartbeat is late and clears it when the link is back)."""
     from .persistence.database import get_mission_execution
     deadline = time.monotonic() + seconds
     state, reason = "starting", ""
@@ -141,7 +144,7 @@ def _await_executing(run_id: str, seconds: float = RUN_START_WAIT_S) -> tuple[bo
             state, reason = current["state"], current.get("reason") or ""
             if state == "executing":
                 return True, state, reason
-            if state in ("failed", "aborted", "completed", "link_lost"):
+            if state in ("failed", "aborted", "completed") or (state == "link_lost" and not tolerate_link_lost):
                 return False, state, reason
         time.sleep(1.0)
     return False, state, reason or f"the run was still {state} after {seconds:g} s"
@@ -235,6 +238,22 @@ def _covering_of(deployment_id: str, aircraft_id: str) -> Optional[str]:
     return flown.get("covering") or "another aircraft"
 
 
+def runtime_routes(deployment_id: str) -> list[dict[str, Any]]:
+    """Routes aircraft are flying NOW that are not their approved planned route (a hand-over or a resume from the air): runtime assignments, shown dashed on the map.
+    Only while the run they were made for is the aircraft's active run. The approved plan version itself never changes."""
+    with _lock:
+        items = [(key[1], dict(value)) for key, value in _flown.items() if key[0] == deployment_id]
+    out = []
+    for aircraft_id, flown in sorted(items):
+        active = active_mission_execution(aircraft_id)
+        plan = flown.get("aircraft")
+        if active is None or active["id"] != flown.get("run_id") or plan is None or getattr(plan, "route", None) is None:
+            continue
+        out.append({"aircraft_id": aircraft_id, "run_id": flown["run_id"], "covering": flown.get("covering"), "kind": flown.get("kind") or ("handover" if flown.get("covering") else "resume"),
+                    "waypoints": [{"latitude": w.latitude, "longitude": w.longitude, "altitude_m": w.altitude_m, "action": w.action} for w in plan.route.waypoints]})
+    return out
+
+
 def candidate_rows(context: AuthContext, deployment_id: str, original_id: str, target: Optional[tuple[float, float]]) -> list[dict[str, Any]]:
     deployment, _scenario, plan, roles = _plan_and_roles(context, deployment_id)
     live = {row["aircraft_id"]: row for row in _live_rows(context)}
@@ -250,6 +269,9 @@ def candidate_rows(context: AuthContext, deployment_id: str, original_id: str, t
         covering = _covering_of(deployment["id"], aircraft_id)
         if covering is not None and covering != original_id:
             problems.append(f"it is already covering {covering}'s route")
+        busy = handover.busy_reason(aircraft_id)
+        if busy is not None:
+            problems.append(busy)
         airborne = _is_airborne(vehicle)
         position = _position(vehicle)
         rows.append({"aircraft_id": aircraft_id, "role": roles.get(aircraft_id), "state": "airborne" if airborne else "on the ground" if airborne is False else "unknown",
@@ -257,17 +279,36 @@ def candidate_rows(context: AuthContext, deployment_id: str, original_id: str, t
                      "link": (vehicle or {}).get("status", "not_seen"), "distance_from_task_m": None if position is None or target is None else round(distance_m(position, target), 1),
                      "monitor_state": (live.get(aircraft_id) or {}).get("state"), "ready": not problems, "not_ready_reasons": problems,
                      "verified": not problems})
-    rows.sort(key=lambda item: (not item["ready"], item["distance_from_task_m"] if item["distance_from_task_m"] is not None else 1e12, item["aircraft_id"]))
+    # Ready ones first; among them standby-role aircraft first (that is what a standby is for), then the nearest.
+    rows.sort(key=lambda item: (not item["ready"], item["role"] != "standby", item["distance_from_task_m"] if item["distance_from_task_m"] is not None else 1e12, item["aircraft_id"]))
     return rows
 
 
 # ---------------------------------------------------------------------------------------------------- threat summary and the story
+def monitor_probability(assessment: Optional[dict[str, Any]]) -> Optional[float]:
+    """The probability the levels use: the model fused with the cooperative cross-check (`monitor_probability`), or the model's own
+    `anomaly_confidence` when there is no fused value (older payloads, cross-check off)."""
+    assessment = assessment or {}
+    for key in ("monitor_probability", "anomaly_confidence"):
+        value = assessment.get(key)
+        if isinstance(value, (int, float)):
+            return float(value)
+    return None
+
+
+def _cross_check_note(assessment: dict[str, Any]) -> str:
+    block = assessment.get("cross_check") or {}
+    if assessment.get("probability_source") == "cross_check" and block.get("reason"):
+        return f" Raised by the cross-check (simulated ranging): {block['reason']}."
+    return ""
+
+
 def _observe(deployment_id: str, rows: list[dict[str, Any]], who: str) -> None:
     now = time.time()
     for row in rows:
         assessment = row.get("assessment") or {}
-        probability = assessment.get("anomaly_confidence")
-        if not isinstance(probability, (int, float)):
+        probability = monitor_probability(assessment)
+        if probability is None:
             continue
         aircraft = row["aircraft_id"]
         with _lock:
@@ -281,9 +322,10 @@ def _observe(deployment_id: str, rows: list[dict[str, Any]], who: str) -> None:
             with _lock:
                 _levels[(deployment_id, aircraft)] = level
             rising = suggestions.LEVELS.index(level) > suggestions.LEVELS.index(previous)
-            story_add(deployment_id, f"level_{level}", (f"The monitor's probability for {aircraft} rose to {probability:.0%}: level {suggestions.HEADLINES[level]}." if rising
+            story_add(deployment_id, f"level_{level}", (f"The monitor's probability for {aircraft} rose to {probability:.0%}: level {suggestions.HEADLINES[level]}." + _cross_check_note(assessment) if rising
                                                             else f"The monitor's probability for {aircraft} fell to {probability:.0%}: level {suggestions.HEADLINES[level]}."),
-                      aircraft=aircraft, data={"probability": round(float(probability), 3), "tier": assessment.get("tier")})
+                      aircraft=aircraft, data={"probability": round(float(probability), 3), "tier": assessment.get("tier"), "model_probability": assessment.get("anomaly_confidence"),
+                                               "source": assessment.get("probability_source", "model")})
 
 
 def _takers_for(context: AuthContext, deployment_id: str, aircraft_id: str, target: Optional[tuple[float, float]]) -> list[str]:
@@ -298,13 +340,13 @@ def threat_summary(deployment_id: str = Query(min_length=1, max_length=64), cont
     deployment, _scenario, plan, roles = _plan_and_roles(context, deployment_id)
     rows = [row for row in _live_rows(context) if row.get("assessment")]
     _observe(deployment["id"], rows, context.user.full_name)
-    best = max(rows, key=lambda row: row["assessment"].get("anomaly_confidence") or 0.0, default=None)
-    probability = float(best["assessment"]["anomaly_confidence"]) if best else None
+    best = max(rows, key=lambda row: monitor_probability(row["assessment"]) or 0.0, default=None)
+    probability = monitor_probability(best["assessment"]) if best else None
     level = suggestions.level_for(probability)
     aircraft_id = best["aircraft_id"] if best else None
     # Reminders are per aircraft: every acknowledged aircraft is checked against ITS OWN probability, so acknowledging one aircraft never hides another.
     raised_again = False
-    probabilities = {row["aircraft_id"]: float(row["assessment"]["anomaly_confidence"]) for row in rows if isinstance((row.get("assessment") or {}).get("anomaly_confidence"), (int, float))}
+    probabilities = {row["aircraft_id"]: monitor_probability(row["assessment"]) for row in rows if monitor_probability(row.get("assessment")) is not None}
     for (dep_key, acked), entry in list(_acks.items()):
         if dep_key != deployment["id"] or acked not in probabilities or probabilities[acked] < entry["reminder_probability"]:
             continue
@@ -334,8 +376,43 @@ def threat_summary(deployment_id: str = Query(min_length=1, max_length=64), cont
             "suggestion": suggestion, "acknowledged": None if ack is None else {"at": ack["at"], "by": ack["by"], "reminder_probability": ack["reminder_probability"]}, "raised_again": raised_again,
             "acknowledgements": [{"aircraft_id": key[1], "at": value["at"], "by": value["by"], "reminder_probability": value["reminder_probability"]} for key, value in _acks.items() if key[0] == deployment["id"]],
             "thresholds": {"watch": suggestions.SUGGEST_WATCH, "act": suggestions.SUGGEST_ACT, "confirmed": suggestions.CONFIRMED_AT}, "explanation": suggestions.EXPLANATION,
-            "probability_series": [{"t": round(t, 1), "p": round(p, 3)} for t, p in series], "story": story_for(deployment["id"]), "simulation_only": True,
-            "monitor_ready": bool(rows), "note": "The probability is the detector's anomaly confidence. Suggestions are only buttons: nothing is ever pressed for you."}
+            "probability_series": [{"t": round(t, 1), "p": round(p, 3)} for t, p in series], "story": story_for(deployment["id"]), "runtime_routes": runtime_routes(deployment["id"]), "simulation_only": True,
+            "model_probability": None if best is None else best["assessment"].get("anomaly_confidence"), "probability_source": None if best is None else best["assessment"].get("probability_source", "model"),
+            "cross_check": None if best is None else best["assessment"].get("cross_check"),
+            "cross_check_by_aircraft": {row["aircraft_id"]: _cross_check_brief(row) for row in _all_rows_with_cross_check(context)},
+            "reallocation": _reallocation_hint(deployment["id"], plan, roles, rows),
+            "monitor_ready": bool(rows), "note": ("The probability is the detector's anomaly confidence"
+                                                 + (", raised by the cooperative cross-check when it sees more" if cross_check.mode() == "on" else "; the cooperative cross-check is shown as evidence and does not change it")
+                                                 + " (its inter-aircraft distances are SIMULATED). Suggestions are only buttons: nothing is ever pressed for you.")}
+
+
+def _reallocation_hint(deployment_id: str, plan: Any, roles: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Cheap per-poll flag: which aircraft a reallocation proposal could be asked for (Suspected or above, or holding / returning).
+    The proposal itself is computed only when the operator opens it."""
+    from . import reallocation
+    if not reallocation.enabled():
+        return {"enabled": False, "aircraft": []}
+    planned = {item.uav_id for item in (plan.aircraft if plan is not None else []) if item.route is not None}
+    out = []
+    for row in rows:
+        level = suggestions.level_for(monitor_probability(row.get("assessment")))
+        if row["aircraft_id"] in planned and level in ("suspected", "confirmed") and roles.get(row["aircraft_id"]) in ("primary", "decoy"):
+            out.append({"aircraft_id": row["aircraft_id"], "why": f"level {suggestions.HEADLINES[level]}"})
+    seen = {item["aircraft_id"] for item in out}
+    for aircraft_id in sorted(planned - seen):
+        run = active_mission_execution(aircraft_id)
+        if run is not None and run.get("state") in ("paused", "returning") and roles.get(aircraft_id) in ("primary", "decoy"):
+            out.append({"aircraft_id": aircraft_id, "why": "holding" if run.get("state") == "paused" else "returning to launch"})
+    return {"enabled": True, "aircraft": out}
+
+
+def _all_rows_with_cross_check(context: AuthContext) -> list[dict[str, Any]]:
+    return [row for row in _live_rows(context) if row.get("cross_check") is not None]
+
+
+def _cross_check_brief(row: dict[str, Any]) -> dict[str, Any]:
+    block = row["cross_check"]
+    return {key: block.get(key) for key in ("state", "mode", "probability", "score", "attributable", "fleet_size", "reason", "inactive_reason")}
 
 
 # ---------------------------------------------------------------------------------------------------- audit helper
@@ -364,7 +441,7 @@ def continue_monitoring(aircraft_id: str, payload: ContinueRequest, request: Req
     deployment, _scenario, _plan, _roles = _plan_and_roles(context, payload.deployment_id)
     rows = {row["aircraft_id"]: row for row in _live_rows(context)}
     row = rows.get(aircraft_id)
-    probability = ((row or {}).get("assessment") or {}).get("anomaly_confidence")
+    probability = monitor_probability((row or {}).get("assessment"))
     reminder = payload.reminder_probability if payload.reminder_probability is not None else suggestions.next_reminder(probability if isinstance(probability, (int, float)) else None)
     entry = {"at": _now_iso(), "by": context.user.full_name, "reminder_probability": reminder if reminder is not None else 1.01, "probability_then": probability}
     with _lock:
@@ -487,12 +564,38 @@ def reassign(aircraft_id: str, payload: ReassignRequest, request: Request, conte
     return perform_reassign(request, context, aircraft_id, payload.deployment_id, payload.taker, payload.original)
 
 
-def perform_reassign(request: Request, context: AuthContext, aircraft_id: str, deployment_id: str, taker: str, original: str) -> dict:
-    """THE one hand-over: `taker` flies the rest of `aircraft_id`'s route; `aircraft_id` does `original`. Used by Reassign and by the threat-response hand-over button.
+@router.post("/api/mission-control/aircraft/{aircraft_id}/handover", status_code=202)
+def start_handover(aircraft_id: str, payload: ReassignRequest, request: Request, context: AuthContext = Depends(require_permission(Permission.SCENARIO_EXECUTE)),
+                   _csrf: AuthContext = Depends(require_csrf)) -> dict:
+    """The same hand-over as Reassign, as a background job: the checks run now (a refusal is a 409 and changes nothing), every later step is followed with GET."""
+    if not payload.confirm:
+        raise _error(422, "confirmation_required", "Confirm the handover first (see what will happen to both aircraft).")
+    job = prepare_handover(request, context, aircraft_id, payload.deployment_id, payload.taker, payload.original)
+    handover._spawn(job.run_all, f"handover-{job.id[:8]}")
+    return {"job": job.view()}
 
-    The taker may be an aircraft that is not in the deployed plan (a standby): its route is derived at run time from the original's remaining route and recorded in the
-    run record, the story and the audit log. The approved plan version is never changed.
-    """
+
+def _visible_job(context: AuthContext, job_id: str) -> "handover.HandoverJob":
+    job = handover.get(job_id)
+    if job is None:
+        raise _error(404, "handover_unknown", "No such hand-over (hand-over progress is kept in memory until the backend restarts; the audit log and story keep the record).")
+    _plan_and_roles(context, job.deployment["id"])          # the same visibility rule as the deployment itself
+    return job
+
+
+@router.get("/api/mission-control/handover-jobs/{job_id}")
+def read_handover(job_id: str, context: AuthContext = Depends(require_permission(Permission.MISSION_READ_OWN))) -> dict:
+    return {"job": _visible_job(context, job_id).view()}
+
+
+@router.get("/api/mission-control/handover-jobs")
+def list_handovers(deployment_id: str = Query(min_length=1, max_length=64), context: AuthContext = Depends(require_permission(Permission.MISSION_READ_OWN))) -> dict:
+    deployment, _scenario, _plan, _roles = _plan_and_roles(context, deployment_id)
+    return {"jobs": [job.view() for job in handover.for_deployment(deployment["id"])]}
+
+
+def prepare_handover(request: Request, context: AuthContext, aircraft_id: str, deployment_id: str, taker: str, original: str) -> "handover.HandoverJob":
+    """Every check of a hand-over, before anything is commanded. Raises HTTPException (nothing changed) or returns a registered job, not yet run."""
     payload = ReassignRequest(deployment_id=deployment_id, taker=taker, original=original, confirm=True)
     if taker == aircraft_id:
         raise _error(409, "same_aircraft", "An aircraft cannot take over from itself.")
@@ -509,60 +612,24 @@ def perform_reassign(request: Request, context: AuthContext, aircraft_id: str, d
     base = remaining_route(original_plan, rejoin["index"], _position(taker_vehicle), (taker_vehicle.get("position") or {}).get("relative_altitude_m") if _is_airborne(taker_vehicle) else None)
     derived = (taker_plan or original_plan).model_copy(update={"uav_id": taker, "route": base.route, "role": roles.get(aircraft_id) or "primary", "decoy_of": None,
                                                                 "start_location": None if taker_plan is None else taker_plan.start_location})
-    detail: dict[str, Any] = {"taker": taker, "original": payload.original, "rejoin": rejoin, "taker_was": chosen["state"]}
-    steps: list[str] = []
-    try:
-        if taker_run is not None:                              # an airborne taker with its own run: hold it, then release its executor (PX4 stays in Hold) so the new route can be sent
-            taker_run = execution.sync_execution(taker_run, force=True)
-            if taker_run.get("state") not in ("paused",):
-                execution._control("pause", taker_run["id"], request, context)
-                steps.append(f"{taker} was held")
-            ended = invoke_mission_executor("end", instance=taker_run["instance_number"], timeout_seconds=20)
-            if ended.get("failure"):
-                raise _error(502, "taker_release_failed", f"{taker}'s current run could not be released: {ended['failure']}")
-            update_mission_execution(taker_run["id"], state="aborted", reason=f"Released so {taker} could take over {aircraft_id}'s route (reassign).", finished=True)
-            steps.append(f"{taker}'s previous run was ended")
-        started = execution._start_one(request, context, deployment, derived, in_air=bool(_is_airborne(taker_vehicle)))       # FIRST the taker: if it cannot start, nothing about the original has changed
-        _flown[(deployment["id"], taker)] = {"run_id": started["id"], "aircraft": derived, "covering": aircraft_id}
-        operator_state.save_flown(deployment["id"], taker, started["id"], derived, covering=aircraft_id)
-        steps.append(f"{taker} started the remaining route (run {started['id'][:8]})" + ("" if taker_plan is not None else f"; {taker} is not in the deployed plan, so this route was assigned to it now and recorded in its run"))
-        flying, state, reason = _await_executing(started["id"])
-        if not flying:
-            raise _error(502, "taker_not_flying", f"{taker}'s new run did not start flying ({state}): {reason}")
-        steps.append(f"{taker} is flying it (state {state})")
-    except HTTPException as error:
-        message = error.detail.get("message") if isinstance(error.detail, dict) else str(error.detail)
-        _audit(request, context, "reassign", aircraft_id, "refused", f"{taker} did not start: {message}", detail)
-        story_add(deployment["id"], "operator_reassign_failed", f"{context.user.full_name} tried to hand {aircraft_id}'s route to {taker}, but it could not start: {message} {aircraft_id} was not changed.", aircraft=aircraft_id, by=context.user.full_name, data=detail)
-        raise HTTPException(status_code=error.status_code, detail={"code": (error.detail or {}).get("code", "taker_start_failed") if isinstance(error.detail, dict) else "taker_start_failed",
-                                                                   "message": f"{taker} could not start the route, so nothing was changed on {aircraft_id}: {message}", "steps_done": steps}) from error
-    original_result = ""
-    try:
-        if payload.original == "hold":
-            if run is not None and run.get("state") != "paused":
-                execution._control("pause", run["id"], request, context)
-            original_result = f"{aircraft_id} is holding"
-        elif payload.original == "return_to_launch":
-            if run is not None:
-                execution._control("abort", run["id"], request, context)
-            original_result = f"{aircraft_id} was sent back to launch"
-        elif payload.original == "land":
-            execution.land_aircraft(aircraft_id, execution.LandRequest(confirm=True), request, context, context)
-            original_result = f"{aircraft_id} is landing where it is"
-        else:
-            original_result = f"{aircraft_id} keeps flying its own route as a decoy"
-    except HTTPException as error:
-        message = error.detail.get("message") if isinstance(error.detail, dict) else str(error.detail)
-        original_result = f"{aircraft_id} could not be put in the state you chose ({payload.original.replace('_', ' ')}): {message}"
-        detail["original_failed"] = True
-    new_original_role = "decoy" if payload.original == "decoy" else "standby"
-    taker_role = roles.get(aircraft_id) or "primary"
-    operator_state.set_roles(deployment["id"], {taker: taker_role, aircraft_id: new_original_role})
-    research_routes._roles_cache.clear()
-    continuity.watch("handover", aircraft_id, taker, deployment["id"], (run or {}).get("id"), started["id"], context.user.full_name)
-    message = f"{taker} took over {aircraft_id}'s route from waypoint {rejoin['waypoint_number']} of {rejoin['of']} as {taker_role}; {original_result}."
-    story_add(deployment["id"], "operator_reassign", f"{context.user.full_name} handed {aircraft_id}'s route to {taker}: {message}", aircraft=aircraft_id, by=context.user.full_name, data=detail)
-    _audit(request, context, "reassign", aircraft_id, "success", message, {**detail, "steps": steps, "original_result": original_result, "new_roles": {taker: taker_role, aircraft_id: new_original_role}})
-    _decision(context, aircraft_id, "response_reassign", taker, f"executed: {message}", {"assessment": None})
-    return {"aircraft_id": aircraft_id, "taker": taker, "outcome": "executed", "message": message, "steps": steps, "rejoin": rejoin, "original_result": original_result,
-            "new_roles": {taker: taker_role, aircraft_id: new_original_role}, "execution": started, "simulation_only": True}
+    job = handover.HandoverJob(request=request, context=context, deployment=deployment, aircraft_id=aircraft_id, taker=taker, original=payload.original, roles=roles,
+                               rejoin=rejoin, run=run, taker_run=taker_run, taker_plan=taker_plan, taker_airborne=bool(_is_airborne(taker_vehicle)), derived=derived, chosen=chosen)
+    handover.register(job)
+    job.step("checks", "ok", f"{taker} is ready ({chosen['state']}, battery {chosen['battery_percent'] if chosen['battery_percent'] is not None else 'unknown'} %, link {chosen['link']}); "
+                             f"it continues from waypoint {rejoin['waypoint_number']} of {rejoin['of']}.")
+    return job
+
+
+def perform_reassign(request: Request, context: AuthContext, aircraft_id: str, deployment_id: str, taker: str, original: str) -> dict:
+    """THE one hand-over: `taker` flies the rest of `aircraft_id`'s route; `aircraft_id` does `original`. Used by Reassign and by the threat-response hand-over button.
+
+    The taker may be an aircraft that is not in the deployed plan (a standby): its route is derived at run time from the original's remaining route and recorded in the
+    run record, the story and the audit log. The approved plan version is never changed.
+
+    Synchronous, as it always was: returns once the taker flies and the original was commanded (or raises, with nothing changed on the original). Bringing the original
+    to safety (and the Land fallback of this same approved hand-over) then continues in the background on the job, visible at GET /api/mission-control/handover-jobs/{id}.
+    """
+    job = prepare_handover(request, context, aircraft_id, deployment_id, taker, original)
+    result = job.run_handover()
+    handover._spawn(job.supervise, f"handover-supervise-{job.id[:8]}")
+    return result

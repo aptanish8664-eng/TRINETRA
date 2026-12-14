@@ -27,7 +27,7 @@ from typing import Callable, Optional
 ROOT = Path(__file__).resolve().parents[2]
 BACKEND = ROOT / "backend"
 FRONTEND = ROOT / "frontend"
-VENV_PYTHON = ROOT / ".venv" / "Scripts" / "python.exe"
+VENV_PYTHON = ROOT / ".venv" / "Scripts" / "python.exe" if os.name == "nt" else ROOT / ".venv" / "bin" / "python"
 DISTRO = "Ubuntu"
 PX4_BINARY = "/home/apt8055/uav-sim/PX4-Autopilot/build/px4_sitl_default/bin/px4"
 MIN_FREE_GB_C = 1.5
@@ -117,10 +117,43 @@ def check_wsl(d: Doctor) -> bool:
     return True
 
 
+# The simulator host is reached through app/sim_runner.py when TRINETRA_SIM_BACKEND is local or ssh. With the WSL backend (the Windows default)
+# every command below is exactly the one this tool always ran.
+SIM_RUNNER = None          # set by main() for local/ssh; None means WSL as before
+
+
+def load_sim_runner():
+    """The configured simulator runner, or None for the WSL backend (or when the backend package cannot be imported)."""
+    if str(BACKEND) not in sys.path:
+        sys.path.insert(0, str(BACKEND))
+    from app import sim_runner
+    runner = sim_runner.make_runner(sim_runner.SimSettings.from_env())
+    return None if runner.name == "wsl" else runner
+
+
+def sim_shell(script: str) -> list[str]:
+    if SIM_RUNNER is None:
+        return ["wsl.exe", "-d", DISTRO, "--exec", "sh", "-c", script]
+    return SIM_RUNNER.wrap(["sh", "-c", script])
+
+
+def check_sim_host(d: Doctor) -> bool:
+    """local/ssh backends: the same read-only probe the backend prints at startup (PX4 built, gz on PATH, tools present, pymavlink)."""
+    from app import sim_runner
+    found = sim_runner.check_simulator(SIM_RUNNER, timeout=25)
+    d.add(f"Simulator host answers ({SIM_RUNNER.describe()})", found["reachable"], "answered" if found["reachable"] else "; ".join(found["problems"])[:200],
+          "For ssh: check `ssh <TRINETRA_SIM_SSH_HOST> true` works without a password prompt and the VM is running (multipass list). See README, Running on a Mac.")
+    if not found["reachable"]:
+        return False
+    d.add("PX4 SITL, Gazebo, tools and pymavlink on the simulator host", found["ok"], "all found" if found["ok"] else "; ".join(found["problems"])[:240],
+          "Follow README, Running on a Mac (build PX4 with make px4_sitl_default, install Gazebo Harmonic, mount this folder, install pymavlink).")
+    return True
+
+
 def check_processes(d: Doctor, wsl_ok: bool) -> None:
     if not wsl_ok:
         return
-    code, out = run(["wsl.exe", "-d", DISTRO, "--exec", "sh", "-c", "ps -eo args | grep -E 'bin/px4 -i|gz sim|px4_wsl_udp_bridge|gazebo_wsl_pose_bridge' | grep -v grep | cut -c1-150"], 25)
+    code, out = run(sim_shell("ps -eo args | grep -E 'bin/px4 -i|gz sim|px4_wsl_udp_bridge|gazebo_wsl_pose_bridge' | grep -v grep | cut -c1-150"), 25)
     lines = [line for line in out.splitlines() if line.strip()]
     px4 = [line for line in lines if "bin/px4 -i" in line]
     gazebo = [line for line in lines if "gz sim" in line]
@@ -143,7 +176,12 @@ PX4_ROOT = "/home/apt8055/uav-sim/PX4-Autopilot"
 
 def manager_json(args: list[str], timeout: float = 40.0) -> Optional[dict]:
     """Runs the fixed WSL fleet manager with fixed arguments and parses its JSON answer (None when it cannot run)."""
-    code, out = run(["wsl.exe", "-d", DISTRO, "--exec", "python3", MANAGER, *args, "--px4-root", PX4_ROOT], timeout)
+    if SIM_RUNNER is None:
+        command = ["wsl.exe", "-d", DISTRO, "--exec", "python3", MANAGER, *args, "--px4-root", PX4_ROOT]
+    else:
+        from app import sim_runner
+        command = SIM_RUNNER.tool_command(sim_runner.FLEET_MANAGER_TOOL, [*args, "--px4-root", SIM_RUNNER.px4_root])
+    code, out = run(command, timeout)
     try:
         return json.loads(out.strip().splitlines()[-1])
     except (IndexError, ValueError):
@@ -313,10 +351,24 @@ def main(argv: Optional[list[str]] = None) -> int:
     check_machine(d)
     if args.start:
         start_backend_and_frontend(d)
-    wsl_ok = False if args.no_wsl else check_wsl(d)
+    global SIM_RUNNER
+    try:
+        SIM_RUNNER = load_sim_runner()
+    except Exception as error:  # noqa: BLE001  (a bad TRINETRA_SIM_* setting is a finding, not a crash)
+        d.add("Simulator backend settings", False, str(error)[:200], "Fix the TRINETRA_SIM_* setting named above (README, Running on a Mac).")
+        SIM_RUNNER = None
+        if os.name != "nt":
+            check_backend(d)
+            check_frontend(d)
+            return report(d)
+    if SIM_RUNNER is None:
+        wsl_ok = False if args.no_wsl else check_wsl(d)
+    else:
+        wsl_ok = False if args.no_wsl else check_sim_host(d)
     check_processes(d, wsl_ok)
     check_stale(d, wsl_ok, args.clean)
-    check_wslconfig(d, args.apply_wslconfig)
+    if SIM_RUNNER is None:
+        check_wslconfig(d, args.apply_wslconfig)
     check_backend(d)
     check_frontend(d)
     return report(d)

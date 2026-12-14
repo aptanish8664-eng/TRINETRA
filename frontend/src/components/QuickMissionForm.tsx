@@ -106,7 +106,7 @@ export function QuickMissionForm({ planner, name, nameEdited, onName, disabled, 
     <div className="quick-layout">
       <div className="quick-controls panel">
         <header><span className="eyebrow">QUICK MISSION</span><h3 id="quick-mission-heading">Pick a type, click the place, check the plan</h3></header>
-        <label className="quick-field">MISSION TYPE
+        <label className="quick-field">Mission type
           <select aria-label="Mission type" value={inputs.type ?? ''} disabled={disabled} onChange={event => setInputs({ type: event.target.value || null })}>
             <option value="">Choose a mission type</option>
             {rules.types.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
@@ -114,7 +114,7 @@ export function QuickMissionForm({ planner, name, nameEdited, onName, disabled, 
           <small>{type?.summary ?? 'Valley area survey, spiral search, relief supply delivery, border perimeter patrol, corridor waypoint route, or waypoints then drop (all simulated).'}</small></label>
 
         <section className="quick-explain" aria-label="What the aircraft will do">
-          <b>WHAT THE AIRCRAFT WILL DO</b>
+          <b>What the aircraft will do</b>
           {!summary ? <p className="planner-empty">Pick a mission type and a place to see the plan.</p> : <>
             {summary.explanation.slice(0, 3).map((item, index) => <div key={item.uav_id} className="quick-explain-aircraft">
               {summary.explanation.length > 1 && <b>{item.uav_id} · {item.role}</b>}
@@ -125,7 +125,7 @@ export function QuickMissionForm({ planner, name, nameEdited, onName, disabled, 
             {otherWarnings.map(item => <p className="quick-warning" role="note" key={`${item.code}-${item.uav_id ?? ''}`}><AlertTriangle size={12}/> {item.message}</p>)}</>}
         </section>
 
-        <div className="quick-where"><b>WHERE</b><span aria-live="polite">{assistantWaiting ? 'Click the place on the map for the assistant.' : whereText}</span>
+        <div className="quick-where"><b>Where</b><span aria-live="polite">{assistantWaiting ? 'Click the place on the map for the assistant.' : whereText}</span>
           <div className="quick-where-actions">
             {kind === 'centre' && <button type="button" className="button-secondary" disabled={disabled || !aircraftPosition} onClick={() => aircraftPosition && setInputs({ where: aircraftPosition, source: 'aircraft', placeName: null })}
               title={aircraftPosition ? undefined : 'No aircraft position is known yet.'}><Navigation size={13}/> USE THE AIRCRAFT’S POSITION</button>}
@@ -133,7 +133,7 @@ export function QuickMissionForm({ planner, name, nameEdited, onName, disabled, 
               <button type="button" className="button-quiet" disabled={!inputs.points.length} onClick={() => setInputs({ points: inputs.points.slice(0, -1), dropIndex: null })}><Undo2 size={13}/> UNDO LAST POINT</button>
               <button type="button" className="button-quiet" disabled={!inputs.points.length} onClick={() => setInputs({ points: [], dropIndex: null })}><Trash2 size={13}/> CLEAR POINTS</button></>}
           </div>
-          {inputs.type === 'waypoints_then_drop' && inputs.points.length > 1 && <label className="quick-field">DROP AT
+          {inputs.type === 'waypoints_then_drop' && inputs.points.length > 1 && <label className="quick-field">Drop at
             <select aria-label="Drop at" value={inputs.dropIndex ?? ''} onChange={event => setInputs({ dropIndex: event.target.value === '' ? null : Number(event.target.value) })}>
               <option value="">the last waypoint (default)</option>{inputs.points.map((_, index) => <option key={index} value={index}>waypoint {index + 1}</option>)}</select></label>}
           {kind !== 'centre' && type?.start === 'aircraft' && <small>The aircraft starts from where it is and comes back to land.</small>}
@@ -141,9 +141,9 @@ export function QuickMissionForm({ planner, name, nameEdited, onName, disabled, 
         {farNote && <div className="quick-note" role="note"><AlertTriangle size={13}/> {farNote.message}</div>}
 
         <div className="quick-settings">
-          {kind === 'centre' && <label className="quick-field">{(type?.size_label ?? 'Size (m)').toUpperCase()} {marker(inputs.sizeM === null)}
+          {kind === 'centre' && <label className="quick-field">{type?.size_label ?? 'Size (m)'} {marker(inputs.sizeM === null)}
             <input type="number" aria-label="Size" min={rules.size_range_m[0]} max={rules.size_range_m[1]} value={inputs.sizeM ?? rules.defaults.size_m} onChange={event => setInputs({ sizeM: num(event.target.value) })}/></label>}
-          <label className="quick-field">HOW MANY UAVS? {marker(count === 1)}
+          <label className="quick-field">How many UAVs? {marker(count === 1)}
             <input type="number" aria-label="Number of aircraft" min={1} step={1} value={countText ?? count} aria-invalid={countInvalid} disabled={disabled}
               onChange={event => typeCount(event.target.value)} onBlur={() => { if (guard === null) setCountText(null) }}/>
             <small>{available ? `${available} verified aircraft available` : 'none verified yet'}{capacity ? ` · this machine runs up to ${capacity}` : ''}. Any number can be planned.</small>
@@ -151,7 +151,7 @@ export function QuickMissionForm({ planner, name, nameEdited, onName, disabled, 
           {guard !== null && <div className="quick-note" role="alertdialog" aria-label="Check the number of aircraft"><AlertTriangle size={13}/> Did you mean {guard} aircraft?
             <button type="button" className="button-secondary" onClick={() => { setConfirmed(guard); applyCount(guard) }}>YES, {guard} AIRCRAFT</button>
             <button type="button" className="button-quiet" onClick={() => { setGuard(null); setCountText(null) }}>NO, KEEP {count}</button></div>}
-          <label className="quick-field">SPEED (m/s) {inputs.speedMps === null ? <span className="quick-marker auto">auto (derived)</span> : marker(false)}
+          <label className="quick-field">Speed (m/s) {inputs.speedMps === null ? <span className="quick-marker auto">auto (derived)</span> : marker(false)}
             <input type="number" aria-label="Speed" min={1} step={0.5} value={inputs.speedMps ?? speedInfo?.derived_speed_mps ?? ''} onChange={event => setInputs({ speedMps: num(event.target.value) })}/>
             <span className="quick-speed-actions">
               <button type="button" className="button-quiet" onClick={() => setInputs({ speedMps: research })}>RESEARCH SPEED ({research} m/s)</button>
@@ -160,13 +160,13 @@ export function QuickMissionForm({ planner, name, nameEdited, onName, disabled, 
               ? `Highest safe speed for this route: ${speedInfo.limited_by === 'corner' ? `the tightest corner (radius ${speedInfo.tightest_corner_radius_m} m, lateral acceleration ${speedInfo.lateral_accel_mps2} m/s²)` : `the speed ceiling (${speedInfo.ceiling_mps} m/s)`}.`
               : `You chose ${speedInfo.speed_mps} m/s; the highest safe speed here is ${speedInfo.derived_speed_mps} m/s.`}</small>}
             {speedInfo?.above_validated && <span className="quick-badge" role="note"><AlertTriangle size={12}/> Threat monitor is validated only at {research} m/s</span>}</label>
-          <label className="quick-field">ALTITUDE (m) {marker(inputs.altitudeM === null)}
+          <label className="quick-field">Altitude (m) {marker(inputs.altitudeM === null)}
             <input type="number" aria-label="Altitude" min={1} value={inputs.altitudeM ?? rules.defaults.altitude_m} onChange={event => setInputs({ altitudeM: num(event.target.value) })}/></label>
-          <label className="quick-field quick-name">SCENARIO NAME <span className="quick-marker auto">{nameEdited ? 'typed' : 'suggested'}</span>
+          <label className="quick-field quick-name">Scenario name <span className="quick-marker auto">{nameEdited ? 'typed' : 'suggested'}</span>
             <input aria-label="Quick mission name" value={shownName} maxLength={120} placeholder="Suggested from the type and place" onChange={event => onName(event.target.value)}/></label>
         </div>
         <section className="quick-aircraft" aria-label="Aircraft">
-          <div className="quick-aircraft-head"><b>AIRCRAFT · {count}</b><small>Name, role and (under Advanced) altitude, speed and start offset per aircraft. Empty fields use the mission values.</small></div>
+          <div className="quick-aircraft-head"><b>Aircraft · {count}</b><small>Name, role and (under Advanced) altitude, speed and start offset per aircraft. Empty fields use the mission values.</small></div>
           <ul className="quick-aircraft-list" aria-label="Aircraft list">{Array.from({ length: count }, (_, index) => {
             const row = rows[index] ?? EMPTY_ROW
             const open = Boolean(openRows[index]) || row.altitudeM !== null || row.speedMps !== null || row.startOffsetM !== null
@@ -180,9 +180,9 @@ export function QuickMissionForm({ planner, name, nameEdited, onName, disabled, 
                 <button type="button" className="button-quiet" aria-expanded={open} aria-label={`Advanced settings of aircraft ${index + 1}`} onClick={() => setOpenRows(current => ({ ...current, [index]: !open }))}>{open ? 'HIDE' : 'ADVANCED'}</button>
               </div>
               {open && <div className="quick-aircraft-advanced">
-                <label>ALTITUDE (m)<input type="number" aria-label={`Altitude of aircraft ${index + 1}`} min={1} value={row.altitudeM ?? ''} placeholder="auto" disabled={disabled} onChange={event => setRow(index, { altitudeM: num(event.target.value) })}/></label>
-                <label>SPEED (m/s)<input type="number" aria-label={`Speed of aircraft ${index + 1}`} min={1} step={0.5} value={row.speedMps ?? ''} placeholder="auto" disabled={disabled} onChange={event => setRow(index, { speedMps: num(event.target.value) })}/></label>
-                <label>START OFFSET (m north)<input type="number" aria-label={`Start offset of aircraft ${index + 1}`} value={row.startOffsetM ?? ''} placeholder="auto" disabled={disabled} onChange={event => setRow(index, { startOffsetM: num(event.target.value) })}/></label>
+                <label>Altitude (m)<input type="number" aria-label={`Altitude of aircraft ${index + 1}`} min={1} value={row.altitudeM ?? ''} placeholder="auto" disabled={disabled} onChange={event => setRow(index, { altitudeM: num(event.target.value) })}/></label>
+                <label>Speed (m/s)<input type="number" aria-label={`Speed of aircraft ${index + 1}`} min={1} step={0.5} value={row.speedMps ?? ''} placeholder="auto" disabled={disabled} onChange={event => setRow(index, { speedMps: num(event.target.value) })}/></label>
+                <label>Start offset (m north)<input type="number" aria-label={`Start offset of aircraft ${index + 1}`} value={row.startOffsetM ?? ''} placeholder="auto" disabled={disabled} onChange={event => setRow(index, { startOffsetM: num(event.target.value) })}/></label>
               </div>}
               {lineOf(index) && <small className="quick-aircraft-line">{lineOf(index)}</small>}
             </li>

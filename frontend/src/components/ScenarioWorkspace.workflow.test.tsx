@@ -57,7 +57,7 @@ const stored = (intent: ScenarioIntent, number: number, title: string): Scenario
 })
 const approve = () => { store!.versions[0].approval = { id: 'approval-1', status: 'APPROVED', reason: null, submitted_at: 't', reviewed_at: 't', reviewed_by: 'g' } as never }
 
-const countInput = () => screen.getByLabelText(/HOW MANY UAVS ARE REQUIRED/) as HTMLInputElement
+const countInput = () => screen.getByLabelText(/HOW MANY UAVS ARE REQUIRED/i) as HTMLInputElement
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
 const lastReply = () => {
   const messages = Array.from(document.querySelectorAll('.scenario-assistant-messages p.assistant'))
@@ -77,19 +77,19 @@ async function sectionA(count: number) {
   fireEvent.change(await screen.findByLabelText('SCENARIO TITLE'), { target: { value: 'Workflow plan' } })
   fireEvent.click(screen.getByRole('checkbox', { name: /Custom corridor mission/ }))
   click('SET TEST AREA')
-  fireEvent.change(screen.getByLabelText(/MAX DISTANCE FROM START/), { target: { value: '1500' } })
-  fireEvent.change(screen.getByLabelText(/MAX ALTITUDE/), { target: { value: '100' } })
+  fireEvent.change(screen.getByLabelText(/MAX DISTANCE FROM START/i), { target: { value: '1500' } })
+  fireEvent.change(screen.getByLabelText(/MAX ALTITUDE/i), { target: { value: '100' } })
   fireEvent.change(countInput(), { target: { value: String(count) } })
   click(/ACTIVATE AND VERIFY PX4/)
   expect(await screen.findByText(new RegExp(`Verified ${count} PX4/Gazebo instances`))).toBeTruthy()
 }
 
 async function configureAircraft() {
-  fireEvent.change(screen.getByLabelText(/TASK TYPE/), { target: { value: 'waypoint_route' } })
+  fireEvent.change(screen.getByLabelText(/TASK TYPE/i), { target: { value: 'waypoint_route' } })
   click('SET TEST START')
   click('SET TEST POINTS')
-  fireEvent.change(screen.getByLabelText('ALTITUDE (m) *'), { target: { value: '30' } })
-  fireEvent.change(screen.getByLabelText('SPEED (m/s) *'), { target: { value: '5' } })
+  fireEvent.change(screen.getByLabelText(/^altitude \(m\) \*$/i), { target: { value: '30' } })
+  fireEvent.change(screen.getByLabelText(/^speed \(m\/s\) \*$/i), { target: { value: '5' } })
   click(/GENERATE \/ PREVIEW ROUTE/)
   await screen.findByLabelText('Route preview')
 }
@@ -141,7 +141,7 @@ describe('Scenario Lab workflow (schema 2)', () => {
     expect(document.body.textContent).not.toMatch(/UAV-0[1-4]/)
     // Section C shows the stored waypoints and an empty checklist; the assistant lists only the unsaved state.
     expect(within(screen.getByLabelText('px4-1 stored waypoints')).getAllByRole('row')).toHaveLength(4)
-    expect(screen.getByText('SCENARIO INPUTS READY FOR DRAFT REVIEW')).toBeTruthy()
+    expect(screen.getByText(/^scenario inputs ready for draft review$/i)).toBeTruthy()
     say('is everything ready?')
     await waitFor(() => expect(lastReply()).toMatch(/Not ready yet[\s\S]*Save the draft first/))
     expect(lastReply().match(/•/g)).toHaveLength(1)
@@ -167,7 +167,7 @@ describe('Scenario Lab workflow (schema 2)', () => {
     renderLab()
     await completeToReview(2)
     expect(document.querySelector('.scenario-fault-list')).toBeNull()
-    expect(screen.getByText('SCENARIO INPUTS READY FOR DRAFT REVIEW')).toBeTruthy()
+    expect(screen.getByText(/^scenario inputs ready for draft review$/i)).toBeTruthy()
     expect(screen.getByText(/px4-2 - standby/)).toBeTruthy()
     expect(screen.getByText(/px4-1 - primary/)).toBeTruthy()
   })
@@ -176,7 +176,7 @@ describe('Scenario Lab workflow (schema 2)', () => {
     const onLoadConfig = vi.fn()
     renderLab({ onLoadConfig })
     await completeToReview(1)
-    expect(screen.getByText('SCENARIO INPUTS READY FOR DRAFT REVIEW')).toBeTruthy()
+    expect(screen.getByText(/^scenario inputs ready for draft review$/i)).toBeTruthy()
     expect(screen.getAllByText(/Attack Lab/).length).toBeGreaterThan(0)
     click('SAVE SCENARIO DRAFT')
     await waitFor(() => expect(apiMock.createScenario).toHaveBeenCalledOnce())
@@ -190,12 +190,12 @@ describe('Scenario Lab workflow (schema 2)', () => {
     await configureAircraft()
     const confirm = () => screen.getByRole('button', { name: /CONFIRM ALL AIRCRAFT MISSIONS/ }) as HTMLButtonElement
     expect(confirm().disabled).toBe(false)
-    fireEvent.change(screen.getByLabelText('SPEED (m/s) *'), { target: { value: '6' } })
+    fireEvent.change(screen.getByLabelText(/^speed \(m\/s\) \*$/i), { target: { value: '6' } })
     expect(screen.queryByLabelText('Route preview')).toBeNull()
     expect(confirm().disabled).toBe(true)
     click(/GENERATE \/ PREVIEW ROUTE/)
     await screen.findByLabelText('Route preview')
-    fireEvent.change(screen.getByLabelText(/MAX ALTITUDE/), { target: { value: '60' } })
+    fireEvent.change(screen.getByLabelText(/MAX ALTITUDE/i), { target: { value: '60' } })
     expect(screen.queryByLabelText('Route preview')).toBeNull()
     expect(confirm().disabled).toBe(true)
   })
@@ -205,7 +205,7 @@ describe('Scenario Lab workflow (schema 2)', () => {
     click('Open Scenario Lab assistant')
     await sectionA(1)
     fireEvent.click(screen.getByRole('checkbox', { name: /Valley area survey/ }))
-    fireEvent.change(screen.getByLabelText(/TASK TYPE/), { target: { value: 'coverage_survey' } })
+    fireEvent.change(screen.getByLabelText(/TASK TYPE/i), { target: { value: 'coverage_survey' } })
     fireEvent.click(screen.getByRole('checkbox', { name: /Valley area survey/ }))
     const checklist = document.querySelector('.scenario-review-validation')!.textContent ?? ''
     expect(checklist).toMatch(/px4-1: the Valley area survey task is not allowed for the selected objectives\./)
@@ -246,7 +246,7 @@ describe('Scenario Lab workflow (schema 2)', () => {
     expect(within(note).getByRole('alert').textContent).toContain('Route is about 0.9 km long; the aircraft limit is 0.5 km.')
     const checklist = document.querySelector('.scenario-review-validation')!.textContent ?? ''
     expect(checklist).toMatch(/px4-1: Route takes about 4 min; the aircraft limit is 2 min/)
-    expect(checklist).toMatch(/NEED ATTENTION/)
+    expect(checklist).toMatch(/NEED ATTENTION/i)
   })
 
   it('keeps the next action visible but disabled, with the exact reason, when there are unsaved edits', async () => {
@@ -255,7 +255,7 @@ describe('Scenario Lab workflow (schema 2)', () => {
     click('SAVE SCENARIO DRAFT')
     const deployButton = async () => await within(await nextActionReady()).findByRole('button', { name: /DEPLOY TO MISSION CONTROL/ }) as HTMLButtonElement
     await waitFor(async () => expect((await deployButton()).disabled).toBe(false))
-    fireEvent.change(screen.getByLabelText(/MAX DURATION/), { target: { value: '20' } })
+    fireEvent.change(screen.getByLabelText(/MAX DURATION/i), { target: { value: '20' } })
     expect((await deployButton()).disabled).toBe(true)
     // Changing a mission limit also clears the generated route, so the checklist reason is listed as well.
     expect(reasons()).toEqual(['Unsaved changes', 'Plan incomplete: 1 item(s) in the checklist above'])
@@ -323,7 +323,7 @@ describe('Scenario Lab workflow (schema 2)', () => {
     click('Open Scenario Lab assistant')
     fireEvent.click(screen.getByRole('button', { name: 'Refresh scenarios' }))
     expect(await screen.findByRole('button', { name: /DEPLOY TO MISSION CONTROL/ })).toBeTruthy()
-    fireEvent.change(screen.getByLabelText(/MAX DURATION/), { target: { value: '25' } })
+    fireEvent.change(screen.getByLabelText(/MAX DURATION/i), { target: { value: '25' } })
     click(/SAVE NEW IMMUTABLE VERSION/)
     await waitFor(() => expect(apiMock.updateScenario).toHaveBeenCalledOnce())
     await waitFor(() => expect(screen.queryByRole('button', { name: /DEPLOY TO MISSION CONTROL/ })).toBeNull())
@@ -338,8 +338,8 @@ describe('Scenario Lab: any number of aircraft and the reasons next to disabled 
   afterEach(() => { cleanup(); vi.clearAllMocks() })
   it('plans 12 aircraft without activating any, with no fixed five, and Section B walks all of them', async () => {
     renderLab()
-    await screen.findByLabelText(/HOW MANY UAVS ARE REQUIRED/)
-    expect(screen.getByLabelText(/HOW MANY UAVS ARE REQUIRED/).getAttribute('max')).toBeNull()             // no fixed maximum
+    await screen.findByLabelText(/HOW MANY UAVS ARE REQUIRED/i)
+    expect(screen.getByLabelText(/HOW MANY UAVS ARE REQUIRED/i).getAttribute('max')).toBeNull()             // no fixed maximum
     fireEvent.change(countInput(), { target: { value: '12' } })
     click('PLAN THIS MANY AIRCRAFT WITHOUT ACTIVATING')
     const progress = await screen.findByRole('navigation', { name: 'Individual aircraft configuration progress' })
@@ -352,7 +352,7 @@ describe('Scenario Lab: any number of aircraft and the reasons next to disabled 
 
   it('says next to the disabled Generate and Confirm buttons what is missing, and highlights the first missing field', async () => {
     renderLab()
-    await screen.findByLabelText(/HOW MANY UAVS ARE REQUIRED/)
+    await screen.findByLabelText(/HOW MANY UAVS ARE REQUIRED/i)
     fireEvent.change(countInput(), { target: { value: '2' } })
     click('PLAN THIS MANY AIRCRAFT WITHOUT ACTIVATING')
     await screen.findByText(/CURRENT AIRCRAFT · 1 OF 2/)
@@ -365,6 +365,6 @@ describe('Scenario Lab: any number of aircraft and the reasons next to disabled 
     expect(confirm.disabled).toBe(true)
     expect(screen.getByLabelText('Why this aircraft cannot be confirmed yet').textContent).toMatch(/cannot be confirmed yet\. Missing: /)
     expect(document.querySelectorAll('.first-missing')).toHaveLength(1)                                  // exactly one field is pointed at: the first missing one
-    expect(document.querySelector('.first-missing')?.textContent).toMatch(/TASK TYPE/)
+    expect(document.querySelector('.first-missing')?.textContent).toMatch(/TASK TYPE/i)
   })
 })

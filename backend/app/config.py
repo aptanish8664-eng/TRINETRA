@@ -84,6 +84,10 @@ PX4_UDP_BIND_PORT = env_int("TRINETRA_PX4_UDP_BIND_PORT", 14600, 1024, 65535)
 PX4_UDP_ALLOWED_SOURCE_IP = os.environ.get("TRINETRA_PX4_UDP_ALLOWED_SOURCE_IP", "").strip()
 PX4_UDP_ALLOWED_SOURCE_PORT = env_int("TRINETRA_PX4_UDP_ALLOWED_SOURCE_PORT", 14601, 1, 65535)
 AUTO_START_DEFAULT_SITL = env_bool("TRINETRA_AUTO_START_DEFAULT_SITL", True)
+# SIMULATOR BACKEND (app/sim_runner.py reads its own settings from the environment at first use): TRINETRA_SIM_BACKEND = wsl | local | ssh
+# (default wsl on Windows, ssh on macOS, local on Linux); TRINETRA_SIM_TOOLS_DIR, TRINETRA_PX4_ROOT, TRINETRA_SIM_PYTHON, TRINETRA_WSL_DISTRO,
+# TRINETRA_SIM_SSH_HOST / _PORT / _KEY / _CONTROL, TRINETRA_GZ_BIN_DIR. Startup check: TRINETRA_SIM_STARTUP_CHECK (default on, background,
+# prints one line) and TRINETRA_SIM_REQUIRED (default off; on = refuse to start when PX4, Gazebo, the tools or pymavlink are not found).
 GAZEBO_POSE_UDP_ENABLED = env_bool("TRINETRA_GAZEBO_POSE_UDP_ENABLED")
 GAZEBO_POSE_UDP_BIND_HOST = os.environ.get("TRINETRA_GAZEBO_POSE_UDP_BIND_HOST", "127.0.0.1").strip() or "127.0.0.1"
 GAZEBO_POSE_UDP_BIND_PORT = env_int("TRINETRA_GAZEBO_POSE_UDP_BIND_PORT", 14610, 1024, 65535)

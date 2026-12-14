@@ -26,7 +26,7 @@ from .authorization import Permission, has_permission
 from .config import LIVE_ASSESSMENT_INTERVAL_S, MIN_HANDOVER_BATTERY_PCT
 from .persistence.database import (add_audit_event, get_attack_experiment, latest_mission_deployment, list_attack_experiments,
                                    list_research_decisions, record_research_decision)
-from .research import live_experiments, live_inputs
+from .research import cross_check, live_experiments, live_inputs
 from .research import threat_engine as engine
 from .research.attacks import AttackConfig, GroundTruthLeak, assert_no_ground_truth_deep
 from .research.threat_data import DT, FEATURE_COLUMNS, FEATURE_COLUMNS_LONG, HZ, compute_features, residual_series, simulate_aircraft
@@ -159,6 +159,12 @@ def handover_rule(min_battery_pct: Optional[float] = None) -> dict[str, Any]:
 # --- live assessment (PX4 SITL telemetry buffer; nothing is sent in a request body) --------------------------------
 
 telemetry_store: Any = None        # set by main.py to the Px4TelemetryStore; None in a process without telemetry
+# Set by main.py to the GazeboPoseStore. SIMULATOR TRUTH: used ONLY to simulate inter-aircraft ranging for the cooperative cross-check
+# (`cross_check.SimulatedRanging`); no aircraft's own true position ever reaches a detector. None: the cross-check is inactive.
+pose_store: Any = None
+_ranging = cross_check.SimulatedRanging()
+_cross_tracker = cross_check.CrossCheckTracker()
+_clock: Callable[[], float] = time.monotonic      # the cross-check's persistence clock (tests replace it)
 # A live result depends on the aircraft roles of the viewer's deployed plan (mission impact, handover candidates), so every
 # cache below is keyed by that role map: two users whose plans give an aircraft different roles never see each other's result.
 _live_cache: dict[tuple, dict[str, Any]] = {}
@@ -174,6 +180,7 @@ def reset_live_threat() -> None:
     with _live_lock:
         _live_cache.clear()
         _live_last.clear()
+    _cross_tracker.clear()
 _roles_cache: dict[str, tuple[float, dict[str, str]]] = {}
 # Roles changed during a flight by an operator response (switch primary, hand over): deployment id -> {aircraft: role}. In memory only: it is
 # forgotten when the backend restarts or the simulation is restarted (`reset_live_threat`); the deployed plan itself is never edited.
@@ -360,6 +367,61 @@ def _live_recorder(row: dict[str, Any], inputs: dict[str, Any], window: dict[str
     return write
 
 
+def _cross_check_tick(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Cooperative cross-check for every listed aircraft: SIMULATED ranging (from Gazebo poses) against the distances implied by the
+    monitor's copy of the reported GPS (after any Attack Lab change). Only the reported window goes in as the aircraft's position."""
+    current = cross_check.mode()
+    if current == "off":
+        return {}
+    if pose_store is None:
+        return {row["aircraft_id"]: cross_check.inactive("no simulator pose source in this backend, so no simulated ranging", current) for row in rows}
+    entries: dict[str, dict[str, Any]] = {}
+    reference = None
+    for row in rows:
+        aircraft = row["aircraft_id"]
+        window, inputs = row.get("_window"), row.get("_inputs")
+        if row["link"]["status"] != "connected":
+            entries[aircraft] = {"reported": None, "why": "telemetry link not connected"}
+            continue
+        inputs = inputs or telemetry_store.detector_inputs(aircraft) or {}
+        raw = inputs.get("gps_raw") or {}
+        gps_age = float((inputs.get("ages_seconds") or {}).get("GPS_RAW_INT") or 0.0)
+        if window is not None and inputs.get("origin") and inputs.get("gps"):
+            reference = reference or tuple(inputs["origin"])
+            position = np.asarray(window["gps_position"][-1], dtype=float) + cross_check.origin_offset(tuple(inputs["origin"]), reference)
+            # age of the window's last sample: how long ago the newest GPS message arrived, plus how far the window's last grid point lies behind it
+            age = gps_age + max(0.0, float(inputs["gps"][-1][0]) - float(window["px4_time_s"]))
+            entries[aircraft] = {"reported": cross_check.Reported(position, np.asarray(window["gps_velocity"][-1], dtype=float), cross_check.gps_sigma(raw), age)}
+        elif not row["armed"] and raw.get("valid") and gps_age <= INPUT_MAX_AGE_S["GPS_RAW_INT"]:
+            # A parked aircraft is a reference for the others: its own reported GPS, not moving. (An armed aircraft is only ever taken from
+            # the monitor's window, so it can never bypass the Attack Lab's software copy of its GPS.)
+            here = (float(raw["latitude"]), float(raw["longitude"]), float(raw["altitude_m"]))
+            reference = reference or here
+            entries[aircraft] = {"reported": cross_check.Reported(cross_check.origin_offset(here, reference), np.zeros(3), cross_check.gps_sigma(raw), gps_age)}
+        else:
+            entries[aircraft] = {"reported": None, "why": f"no live GPS window ({row['state'].replace('_', ' ')})"}
+    try:
+        models = {model["model_name"]: model for model in pose_store.snapshot(include_trails=False)["models"]}
+    except Exception as error:  # a broken pose source must never break the threat monitor
+        return {aircraft: cross_check.inactive(f"simulator poses unavailable ({type(error).__name__})", current) for aircraft in entries}
+    return cross_check.live_check(entries, models, _ranging, _cross_tracker, _clock(), current)
+
+
+def _fuse_cross_check(result: dict[str, Any], block: Optional[dict[str, Any]]) -> None:
+    """Adds the cross-check to one assessment. `anomaly_confidence` stays the model's own value; `monitor_probability` is what the levels use."""
+    current = cross_check.mode()
+    p_model = float(result["anomaly_confidence"])
+    active = block is not None and block.get("state") == "active"
+    fused = cross_check.fuse(p_model, block.get("probability") if active else None, bool((block or {}).get("attributable")), current)
+    result.update(model_probability=p_model, monitor_probability=fused["probability"], probability_source=fused["source"],
+                  cross_check=None if block is None else {**block, "cap": fused["cap"], "capped": fused["capped"]})
+    if active and block.get("reason"):
+        item = {"feature": "cross_check", "value": float(block["score"] or 0.0), "reference": float(block["z_watch"]), "unit": "sigma",
+                "times_normal": round(float(block["score"] or 0.0) / float(block["z_watch"]), 1),
+                "text": "Cross-check (simulated ranging): " + block["reason"] + ("" if current == "on" else " (evidence only: it does not change the level)")}
+        result["evidence"] = [item] + list(result["evidence"]) if fused["source"] == "cross_check" else list(result["evidence"]) + [item]
+
+
 def compute_live(store: Any, roles: dict[str, str]) -> dict[str, Any]:
     """Assess every aircraft from the server's own telemetry buffer (same feature and model code as /assess)."""
     model = get_model()
@@ -375,6 +437,10 @@ def compute_live(store: Any, roles: dict[str, str]) -> dict[str, Any]:
         row["flight_time_s"] = round(float(window["t"][-1]), 1)       # the attack clock: PX4 GPS time since this aircraft's first armed 3D-fix sample
         window["gps_position"], window["gps_velocity"], row["_attacked"] = live_experiments.apply_to_window(
             row["aircraft_id"], window["t"], window["gps_position"], window["gps_velocity"])
+    cross = _cross_check_tick(rows)
+    for row in rows:
+        if row["aircraft_id"] in cross:
+            row["cross_check"] = cross[row["aircraft_id"]]
     for row in ready:
         window, inputs = row["_window"], row["_inputs"]
         if model is None:
@@ -423,6 +489,7 @@ def compute_live(store: Any, roles: dict[str, str]) -> dict[str, Any]:
         result["handover_candidates_note"] = ("Distance to the task and workload have no live source: they are shown as unavailable and earn no "
                                               "credit in the ranking. An aircraft with an unknown battery or role is never eligible.")
         result.update(aircraft_id=row["aircraft_id"], source="live_telemetry", px4_time_s=round(window["px4_time_s"], 2), flight_time_s=round(float(window["t"][-1]), 1), computed_at=_utc())
+        _fuse_cross_check(result, row.get("cross_check"))
         row["assessment"], row["assessment_age_s"] = result, 0.0
         live_experiments.observe(row["aircraft_id"], float(window["t"][-1]), result, bool(row.pop("_attacked", False)))
         row["data_quality"] = _data_quality(inputs, window, notes)
@@ -434,6 +501,8 @@ def compute_live(store: Any, roles: dict[str, str]) -> dict[str, Any]:
     return {"source": "live_telemetry", "generated_at": _utc(), "model_available": model is not None, "model_id": None if model is None else model.model_id,
             "flight_running": any(row["armed"] and row["link"]["status"] == "connected" for row in rows),
             "update_interval_s": LIVE_ASSESSMENT_INTERVAL_S, "handover_rule": handover_rule(), "threat_score_is_probability": False,
+            "cross_check": {"mode": cross_check.mode(), "simulated_ranging": True, "note": cross_check.SIMULATED_RANGING_NOTE,
+                            "ranging": {"sigma_m": _ranging.config.sigma_m, "dropout": _ranging.config.dropout, "max_range_m": _ranging.config.max_range_m}},
             "input_help": [live_inputs.input_message(name) for name in live_inputs.REQUIRED_INPUTS + live_inputs.OPTIONAL_INPUTS],
             "aircraft": rows}
 
@@ -450,7 +519,11 @@ def live_assessment(context: AuthContext = Depends(require_permission(Permission
 
 def live_payload(context: AuthContext) -> dict[str, Any]:
     """The live result for this user's role map: computed at most once per interval however many clients poll."""
-    roles = _deployment_roles(context)
+    return live_for_roles(_deployment_roles(context))
+
+
+def live_for_roles(roles: dict[str, str]) -> dict[str, Any]:
+    """The live result for one role map (shared cache with live_payload). Also used by the server-side level recorder, which has no user."""
     key = roles_key(roles)
     with _live_lock:
         now = time.monotonic()

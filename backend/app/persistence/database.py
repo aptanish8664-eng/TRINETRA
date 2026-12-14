@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine, delete, event, func, inspect, select, update
+from sqlalchemy import Boolean, CheckConstraint, case, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine, delete, event, func, inspect, select, update
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 
@@ -354,6 +354,21 @@ class MissionExecutionEventRecord(Base):
     occurred_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive, index=True)
 
 
+class FlightTrackSampleRecord(Base):
+    """Where each aircraft really flew: one position per second while its run is active (PX4 GLOBAL_POSITION_INT as received), written in batches.
+    The source of the flown paths of a mission replay. Simulation only (PX4 SITL)."""
+    __tablename__ = "flight_track_samples"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    execution_id: Mapped[str] = mapped_column(ForeignKey("mission_executions.id", ondelete="CASCADE"), index=True)
+    deployment_id: Mapped[str] = mapped_column(String(64), index=True)
+    aircraft_id: Mapped[str] = mapped_column(String(16))
+    sampled_at: Mapped[datetime] = mapped_column(DateTime, index=True)       # UTC, when the backend received the position
+    latitude: Mapped[float] = mapped_column()
+    longitude: Mapped[float] = mapped_column()
+    relative_altitude_m: Mapped[Optional[float]] = mapped_column(nullable=True)
+    armed: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
+
+
 class MissionProposalRecord(Base):
     __tablename__ = "mission_proposals"
     id: Mapped[str] = mapped_column(String, primary_key=True)
@@ -486,6 +501,13 @@ def operator_state_delete(deployment_id: str, kind: str, key: str) -> None:
         begin_write_transaction(session)
         session.execute(delete(OperatorStateRecord).where(OperatorStateRecord.deployment_id == deployment_id, OperatorStateRecord.kind == kind, OperatorStateRecord.key == key))
         session.commit()
+
+
+def operator_state_for(deployment_id: str) -> list[dict]:
+    """The stored items of one deployment, oldest first (the replay reads its story and flown routes)."""
+    with SessionLocal() as session:
+        rows = session.scalars(select(OperatorStateRecord).where(OperatorStateRecord.deployment_id == deployment_id).order_by(OperatorStateRecord.id)).all()
+        return [{"deployment_id": row.deployment_id, "kind": row.kind, "key": row.key, "data": json.loads(row.data_json)} for row in rows]
 
 
 def operator_state_load() -> list[dict]:
@@ -1662,6 +1684,76 @@ def list_mission_execution_events(execution_id: str, *, after_id: int = 0, limit
         return [{"id": record.id, "execution_id": record.execution_id, "source": record.source, "type": record.type,
                  "message": record.message, "data": json.loads(record.data_json or "{}"), "actor_name": record.actor_name,
                  "occurred_at": record.occurred_at.isoformat() + "Z"} for record in records]
+
+
+# --- mission replay: flown tracks and the records of one flight ---------------------------------------------------------------------------
+
+def add_flight_track_samples(rows: list[dict]) -> int:
+    """Append a batch of track samples (one transaction). Rows: execution_id, deployment_id, aircraft_id, sampled_at, latitude, longitude, relative_altitude_m, armed."""
+    if not rows:
+        return 0
+    with SessionLocal() as session:
+        session.add_all(FlightTrackSampleRecord(**row) for row in rows)
+        session.commit()
+    return len(rows)
+
+
+def flight_track_samples(deployment_id: str, limit: int = 200_000) -> list[dict]:
+    with SessionLocal() as session:
+        rows = session.scalars(select(FlightTrackSampleRecord).where(FlightTrackSampleRecord.deployment_id == deployment_id)
+                               .order_by(FlightTrackSampleRecord.sampled_at, FlightTrackSampleRecord.id).limit(limit)).all()
+        return [{"execution_id": row.execution_id, "aircraft_id": row.aircraft_id, "at": row.sampled_at.isoformat() + "Z", "latitude": row.latitude,
+                 "longitude": row.longitude, "relative_altitude_m": row.relative_altitude_m, "armed": row.armed} for row in rows]
+
+
+def flight_track_counts_by_execution(execution_ids: list[str]) -> dict[str, int]:
+    if not execution_ids:
+        return {}
+    with SessionLocal() as session:
+        rows = session.execute(select(FlightTrackSampleRecord.execution_id, func.count()).where(FlightTrackSampleRecord.execution_id.in_(execution_ids))
+                               .group_by(FlightTrackSampleRecord.execution_id)).all()
+        return {execution_id: int(count) for execution_id, count in rows}
+
+
+def all_mission_executions(deployment_id: str) -> list[dict]:
+    """Every run of one deployment (not only the newest per aircraft), oldest first: a hand-over gives an aircraft a second run."""
+    with SessionLocal() as session:
+        rows = session.scalars(select(MissionExecutionRecord).where(MissionExecutionRecord.deployment_id == deployment_id)
+                               .order_by(MissionExecutionRecord.created_at)).all()
+        return [_execution_view(row) for row in rows]
+
+
+def flown_deployments(user_id: str, *, include_all: bool = False, limit: int = 100) -> list[dict]:
+    """Deployments that have at least one run, newest flight first, with the window of their runs. Visibility follows the scenario owner."""
+    with SessionLocal() as session:
+        query = (select(MissionDeploymentRecord, func.min(MissionExecutionRecord.created_at), func.max(MissionExecutionRecord.finished_at),
+                        func.count(MissionExecutionRecord.id), func.sum(case((MissionExecutionRecord.finished_at.is_(None), 1), else_=0)))
+                 .join(MissionExecutionRecord, MissionExecutionRecord.deployment_id == MissionDeploymentRecord.id)
+                 .join(ScenarioRecord, ScenarioRecord.id == MissionDeploymentRecord.scenario_id)
+                 .group_by(MissionDeploymentRecord.id))
+        if not include_all:
+            query = query.where(ScenarioRecord.owner_user_id == user_id)
+        rows = session.execute(query.order_by(func.min(MissionExecutionRecord.created_at).desc()).limit(limit)).all()
+        return [{**_deployment_view(record), "first_run_at": first.isoformat() + "Z", "last_finished_at": last.isoformat() + "Z" if last else None,
+                 "runs": int(count), "active_runs": int(active or 0)} for record, first, last, count, active in rows]
+
+
+def audit_events_between(start: datetime, end: datetime, *, event_types: tuple[str, ...], limit: int = 2000) -> list[dict]:
+    """Audit entries of the given types in [start, end] (naive UTC), oldest first. The audit log has no deployment column: callers filter by aircraft and metadata."""
+    with SessionLocal() as session:
+        rows = session.scalars(select(AuditLogRecord).where(AuditLogRecord.created_at >= start, AuditLogRecord.created_at <= end,
+                                                            AuditLogRecord.event_type.in_(event_types)).order_by(AuditLogRecord.created_at).limit(limit)).all()
+        return [{"id": row.id, "event_type": row.event_type, "outcome": row.outcome, "reason": row.reason, "actor_name": row.actor_name, "target_type": row.target_type,
+                 "target_id": row.target_id, "metadata": json.loads(row.metadata_json or "{}"), "at": row.created_at.isoformat() + "Z"} for row in rows]
+
+
+def experiment_results_between(start: datetime, end: datetime, limit: int = 200) -> list[dict]:
+    if not experiment_results_available():
+        return []
+    with SessionLocal() as session:
+        rows = session.scalars(select(ExperimentResultRecord).where(ExperimentResultRecord.created_at >= start, ExperimentResultRecord.created_at <= end)
+                               .order_by(ExperimentResultRecord.created_at).limit(limit)).all()
+        return [_result_view(row) for row in rows]
 
 
 # --- General: all saved scenarios, export, and the cascade delete -----------------------------------------------------------------

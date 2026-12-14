@@ -1,0 +1,20 @@
+/* The hand-over job's steps in the Reassign dialog. Tokens only (design-tokens.css). */
+.mc-handover-steps { list-style: none; margin: var(--sp-3) 0 0; padding: 0; display: grid; gap: var(--sp-2); }
+.mc-handover-step {
+  display: grid; grid-template-columns: 22px 1fr auto; column-gap: var(--sp-2); align-items: start;
+  padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border-1); border-radius: var(--radius-sm); background: var(--surface-card);
+  font-size: var(--fs-label); line-height: var(--lh-tight); color: var(--text-2);
+}
+.mc-handover-step b { color: var(--text-1); font-weight: var(--fw-semibold); }
+.mc-handover-step p { grid-column: 2 / 4; margin: var(--sp-1) 0 0; font-size: var(--fs-help); line-height: var(--lh-body); color: var(--text-2); }
+.mc-handover-step time { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-3); }
+.mc-handover-icon { font-family: var(--font-mono); font-weight: var(--fw-bold); text-align: center; }
+.mc-handover-step.ok .mc-handover-icon { color: var(--status-ok); }
+.mc-handover-step.running { border-color: var(--accent); background: var(--accent-soft); }
+.mc-handover-step.running .mc-handover-icon { color: var(--accent); }
+.mc-handover-step.failed { border-color: var(--status-bad); }
+.mc-handover-step.failed .mc-handover-icon { color: var(--status-bad); }
+.mc-handover-step.warning .mc-handover-icon { color: var(--status-warn); }
+.mc-handover-step.skipped, .mc-handover-step.pending { opacity: .72; }
+.mc-handover-step.skipped .mc-handover-icon, .mc-handover-step.pending .mc-handover-icon { color: var(--text-3); }
+.mc-handover-state { margin: var(--sp-3) 0 0; font-size: var(--fs-body); color: var(--text-1); }

@@ -292,7 +292,7 @@ describe('Quick mission panel', () => {
     store = { ...stored(intentOf('x'), 2, 'Two versions'), versions: [newest, older] }
     renderLab({ mode: 'lab', sharedScenarioId: 'scenario-1', sharedVersion: 1 })
     expect(await screen.findByText(/Opened version 1 as a new draft based on it\. Saving creates version 3/)).toBeTruthy()
-    expect((screen.getByLabelText(/DESCRIPTION \(optional\)/) as HTMLTextAreaElement).value).toBe('the first version')
+    expect((screen.getByLabelText(/DESCRIPTION \(optional\)/i) as HTMLTextAreaElement).value).toBe('the first version')
   })
 })
 
@@ -306,7 +306,7 @@ async function labFilledViaAssistant() {
   say('search around here')
   await waitFor(() => expect(lastReply()).toContain('Here is the plan'))
   click('CONFIRM')
-  await screen.findByText('SCENARIO INPUTS READY FOR DRAFT REVIEW')
+  await screen.findByText(/^scenario inputs ready for draft review$/i)
 }
 
 describe('Auto and typed limits', () => {
@@ -316,17 +316,17 @@ describe('Auto and typed limits', () => {
   it('generating the route again re-derives the auto limits and keeps a limit the user typed exactly', async () => {
     await labFilledViaAssistant()
     expect(screen.getAllByText(/auto \(450 m\)/).length).toBeGreaterThan(0)
-    fireEvent.change(screen.getByLabelText('SPEED (m/s) *'), { target: { value: '10' } })
-    fireEvent.change(screen.getByLabelText(/MAX DISTANCE FROM START/), { target: { value: '777' } })
+    fireEvent.change(screen.getByLabelText(/^speed \(m\/s\) \*$/i), { target: { value: '10' } })
+    fireEvent.change(screen.getByLabelText(/MAX DISTANCE FROM START/i), { target: { value: '777' } })
     apiMock.previewRoute.mockResolvedValue(preview({ max_distance_from_start_m: 777, max_altitude_m: 80, max_duration_minutes: 12, auto: { max_distance_from_start_m: false, max_altitude_m: true, max_duration_minutes: true } },
       [{ code: 'start_outside_area', message: 'The start is 120 m outside the operating area. The plan is still valid.' }]) as never)
     click(/GENERATE \/ PREVIEW ROUTE/)
     await screen.findByLabelText('Route preview')
     expect(apiMock.previewRoute.mock.calls[0][0]).toMatchObject({ auto_limits: { max_distance_from_start_m: false, max_altitude_m: true, max_duration_minutes: true }, constraints: { max_distance_from_start_m: 777 } })
-    expect((screen.getByLabelText(/MAX DISTANCE FROM START/) as HTMLInputElement).value).toBe('777')
+    expect((screen.getByLabelText(/MAX DISTANCE FROM START/i) as HTMLInputElement).value).toBe('777')
     expect(screen.getAllByText(/auto \(80 m\)/).length).toBeGreaterThan(0)
     expect(screen.getByText(/typed \(enforced exactly\)/)).toBeTruthy()
-    expect((screen.getByLabelText(/MAX DURATION/) as HTMLInputElement).value).toBe('12')
+    expect((screen.getByLabelText(/MAX DURATION/i) as HTMLInputElement).value).toBe('12')
     expect(screen.getByText(/Warning: The start is 120 m outside the operating area/)).toBeTruthy()      // visible warning, not a block
   })
 
@@ -558,7 +558,7 @@ describe('Activate and verify is a repair, not a step', () => {
     await waitFor(() => expect(screen.getByRole('checkbox', { name: /px4-1/ })).toBeTruthy())
     await waitFor(() => expect((screen.getByRole('checkbox', { name: /px4-1/ }) as HTMLInputElement).disabled).toBe(false))
     fireEvent.click(screen.getByRole('checkbox', { name: /px4-1/ }))
-    await waitFor(() => expect((screen.getByLabelText(/HOW MANY UAVS ARE REQUIRED/) as HTMLInputElement).value).toBe('1'))
+    await waitFor(() => expect((screen.getByLabelText(/HOW MANY UAVS ARE REQUIRED/i) as HTMLInputElement).value).toBe('1'))
     expect(apiMock.activateFleet).not.toHaveBeenCalled()
     expect(screen.queryByText(/Requested, activated and assigned UAV counts must match/)).toBeNull()
   })
@@ -774,7 +774,7 @@ describe('Open a saved mission (Quick Mission)', () => {
     expect((screen.getByLabelText('Mission type') as HTMLSelectElement).value).toBe('search_spiral')
     expect((await screen.findByLabelText('Editing')).textContent).toMatch(/Editing: Cubbon search, version 3/)
     expect(titleValue()).toBe('Cubbon search')
-    expect(document.body.textContent).toMatch(/SPEED \(m\/s\) auto \(derived\)/)
+    expect(document.body.textContent).toMatch(/SPEED \(m\/s\) auto \(derived\)/i)
   })
 
   it('a Scenario Lab mission is never opened for editing: the notice appears, and nothing is saved', async () => {

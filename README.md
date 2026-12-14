@@ -176,6 +176,116 @@ Remove-Item Env:TRINETRA_SEED_PASSWORD, Env:TRINETRA_SEED_USER
 
 **Stop:** press `Ctrl+C` in the two terminals. `wsl --shutdown` stops WSL and everything in it, including the simulator.
 
+## Running on a Mac (Apple Silicon)
+
+Everything above is the Windows set-up and is unchanged. On a Mac the website, planning, Attack Lab and tests run natively. The simulator (PX4 SITL + Gazebo Harmonic + X500) runs in an **Ubuntu 24.04 ARM virtual machine reached over SSH**. That is the recommended route, and the Mac default: the TRINETRA simulator tools read Linux `/proc` to find and stop PX4, Gazebo and their bridges, so they run unchanged in a Linux VM but not on macOS itself.
+
+How the backend reaches the simulator is chosen by `TRINETRA_SIM_BACKEND` (see `backend/app/sim_runner.py`):
+
+| Value | Default on | What it runs |
+|---|---|---|
+| `wsl` | Windows | `wsl.exe --distribution Ubuntu --exec python3 /mnt/d/TRINETRA/backend/tools/<tool> ...` (exactly as before) |
+| `ssh` | macOS | `ssh <host> -- '<python> <tools dir>/<tool> ...'` (key-based, never prompts) |
+| `local` | Linux | `<python> <tools dir>/<tool> ...` on this machine (on macOS: experimental, see below) |
+
+Other settings, all optional on Windows (the defaults are today's values): `TRINETRA_PX4_ROOT`, `TRINETRA_SIM_TOOLS_DIR`, `TRINETRA_SIM_PYTHON`, `TRINETRA_WSL_DISTRO`, `TRINETRA_SIM_SSH_HOST`, `TRINETRA_SIM_SSH_PORT`, `TRINETRA_SIM_SSH_KEY` (path to a key file, never a password), `TRINETRA_SIM_SSH_CONTROL` (`on` by default: one shared SSH connection, so status polls stay fast), `TRINETRA_GZ_BIN_DIR` (folder holding `gz`, put first on `PATH`).
+
+At start-up the backend prints one line such as `[TRINETRA] Simulator backend: ssh (host trinetra-vm); PX4 found, Gazebo found, tools found, pymavlink found`. The check runs in the background; turn it off with `TRINETRA_SIM_STARTUP_CHECK=off`. With `TRINETRA_SIM_REQUIRED=on` the backend refuses to start, and says why, when PX4, Gazebo, the tools or pymavlink are not found.
+
+### 1. Website and tests (no simulator)
+
+From `~/Trinetra_Mac` (Homebrew Python 3.12 and Node 22.12 or newer):
+
+```zsh
+/opt/homebrew/bin/python3.12 -m venv .venv
+.venv/bin/python -m pip install -r backend/requirements.txt
+(cd frontend && npm ci)
+```
+
+First account (hidden password prompt; works only while there are no users), from `backend`:
+
+```zsh
+../.venv/bin/python -m app.provision_general --username trinetra-general --full-name "TRINETRA General"
+```
+
+Run, each in its own terminal:
+
+```zsh
+cd backend && ../.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+cd frontend && npm run dev                                   # then open http://127.0.0.1:5173
+```
+
+Load the J&K missions once, from `backend`, with the backend running (the password is read hidden and removed afterwards):
+
+```zsh
+export TRINETRA_SEED_USER=trinetra-general
+read -rs "TRINETRA_SEED_PASSWORD?Password for trinetra-general: "; echo; export TRINETRA_SEED_PASSWORD
+../.venv/bin/python tools/seed_jk_missions.py
+unset TRINETRA_SEED_PASSWORD TRINETRA_SEED_USER
+```
+
+Tests: `cd backend && ../.venv/bin/python -m pytest -q tests` and `cd frontend && npm test`.
+
+### 2. The simulator VM (Multipass, Ubuntu 24.04 ARM)
+
+These steps install software and need an administrator password; run them yourself. On the Mac:
+
+```zsh
+brew install --cask multipass
+multipass launch 24.04 --name trinetra --cpus 6 --memory 8G --disk 40G
+multipass mount ~/Trinetra_Mac trinetra:/home/ubuntu/Trinetra_Mac          # the VM runs the tools from this folder, like WSL reads /mnt/d
+ssh-keygen -t ed25519 -f ~/.ssh/trinetra_vm -N ""                           # a key only for this VM (no passphrase: the backend cannot answer prompts)
+multipass exec trinetra -- bash -c 'mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys' < ~/.ssh/trinetra_vm.pub
+multipass info trinetra | grep IPv4                                         # the VM address, for example 192.168.64.5
+```
+
+Add this to `~/.ssh/config` (use the VM address), then run `ssh trinetra-vm true` once and accept the host key:
+
+```
+Host trinetra-vm
+    HostName <VM address>
+    User ubuntu
+    IdentityFile ~/.ssh/trinetra_vm
+```
+
+Inside the VM (`multipass shell trinetra`), build PX4 SITL at the commit the project uses, with Gazebo Harmonic, plus pymavlink for the tools:
+
+```bash
+git clone --recursive https://github.com/PX4/PX4-Autopilot.git ~/PX4-Autopilot
+cd ~/PX4-Autopilot && git checkout 14a7aec && git submodule update --init --recursive
+bash ./Tools/setup/ubuntu.sh --no-nuttx                                     # PX4's own installer: toolchain and Gazebo Harmonic (asks for sudo)
+make px4_sitl_default
+sudo apt-get install -y python3-venv
+python3 -m venv ~/trinetra-venv && ~/trinetra-venv/bin/pip install pymavlink==2.4.50
+HEADLESS=1 make px4_sitl gz_x500                                            # optional smoke test: PX4 + Gazebo server, no window; Ctrl+C to stop
+```
+
+TRINETRA always starts Gazebo as a server only (no window, `TRINETRA_GAZEBO_GUI` off), which is the same as `HEADLESS=1`.
+
+### 3. Connect the backend to the VM
+
+Find the Mac's address on the VM network (`multipass exec trinetra -- ip route | grep default` shows it after `via`, usually `192.168.64.1`). Then create `~/Trinetra_Mac/.env`:
+
+```ini
+TRINETRA_SIM_BACKEND=ssh
+TRINETRA_SIM_SSH_HOST=trinetra-vm
+TRINETRA_PX4_ROOT=/home/ubuntu/PX4-Autopilot
+TRINETRA_SIM_TOOLS_DIR=/home/ubuntu/Trinetra_Mac/backend/tools
+TRINETRA_SIM_PYTHON=/home/ubuntu/trinetra-venv/bin/python
+TRINETRA_PX4_UDP_ENABLED=true
+TRINETRA_PX4_UDP_BIND_HOST=<Mac address on the VM network>
+TRINETRA_PX4_UDP_ALLOWED_SOURCE_IP=<VM address>
+TRINETRA_GAZEBO_POSE_UDP_ENABLED=true
+TRINETRA_GAZEBO_POSE_UDP_BIND_HOST=<Mac address on the VM network>
+TRINETRA_GAZEBO_POSE_UDP_ALLOWED_SOURCE_IP=<VM address>
+```
+
+The VM's bridges send telemetry to their default gateway, which is the Mac. Start the VM before the backend (the Mac address exists only while the VM runs). If macOS asks whether Python may accept incoming connections, allow it. Then check with `.venv/bin/python backend/tools/trinetra_doctor.py`.
+
+### Native macOS (experimental, opt-in)
+
+PX4's current macOS instructions support Apple Silicon and Gazebo Harmonic (`HEADLESS=1 make px4_sitl gz_x500`), so PX4 and Gazebo themselves can run on the Mac. TRINETRA's simulator tools cannot yet: with `TRINETRA_SIM_BACKEND=local` on macOS, activation fails at once with `No such file or directory: '/proc/meminfo'`, because the tools find processes through Linux `/proc`. Making them work natively needs a port of `backend/tools/wsl_fleet_manager.py` and `wsl_mission_executor.py` (not done). The settings for when it is: `TRINETRA_SIM_BACKEND=local`, `TRINETRA_PX4_ROOT=<your PX4 checkout>`, `TRINETRA_GZ_BIN_DIR=<folder holding gz>`.
+
 ## Demo walkthrough
 
 1. Sign in as the General.

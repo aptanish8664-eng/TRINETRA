@@ -65,7 +65,7 @@
 .mc-reassign-list legend { font: 10px var(--mono); letter-spacing: .12em; color: #9fb3c3; padding: 0 6px; }
 .mc-candidate { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: start; padding: 6px 4px; border-bottom: 1px solid rgba(120, 150, 175, .12); font-size: 12px; line-height: 1.45; }
 .mc-candidate small { grid-column: 2; color: #f0c860; } .mc-candidate.not-ready span { color: #8ea6b8; }
-.mc-field { display: grid; gap: 4px; font: 10px var(--mono); letter-spacing: .1em; color: #9fb3c3; } .mc-field select { min-height: 34px; background: #0c1a29; color: #e8f1f8; border: 1px solid rgba(120, 150, 175, .35); border-radius: 2px; padding: 0 8px; font: 13px var(--sans, Manrope, sans-serif); }
+.mc-field { display: grid; gap: 4px; font: 10px var(--mono); letter-spacing: .1em; color: #9fb3c3; } .mc-field select { min-height: 34px; background: var(--field-bg); color: var(--field-text); border: 1px solid var(--field-line); border-radius: var(--field-radius); padding: 0 8px; font: 13px var(--sans, Manrope, sans-serif); }
 .mc-reassign-summary { padding: 10px 12px; border: 1px solid rgba(103, 232, 249, .35); background: rgba(103, 232, 249, .05); font-size: 12px; line-height: 1.5; } .mc-reassign-summary ul { margin: 6px 0; padding-left: 18px; }
 
 /* ---- loading progress and checks */

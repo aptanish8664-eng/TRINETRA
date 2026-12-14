@@ -14,6 +14,7 @@ import { DetectorStatus } from './components/DetectorStatus'
 import { Px4MissionControl } from './components/Px4MissionControl'
 import { ScenarioWorkspace } from './components/ScenarioWorkspace'
 import { AttackLab } from './components/AttackLab'
+import { MissionReplay } from './components/MissionReplay'
 import { installAudioUnlock } from './components/alertSound'
 import { ThreatReplayPanel } from './components/ThreatReplayPanel'
 import { api } from './services/api'
@@ -28,6 +29,7 @@ import './design-fixes.css'
 import './visuals/visuals.css'
 import './visuals/overview-descent.css'
 import './visuals/uk-defence.css'
+import './visuals/overview-type.css'   // readable captions from the design tokens; after the two Overview stylesheets
 import type { MissionDeployment, UserSession } from './services/auth'
 
 installAudioUnlock()      // a browser only plays sound after the first click or key press on the page
@@ -35,16 +37,17 @@ import type { MissionState, RunRecord, UAV } from './types'
 
 const ThreeEnvironment = lazy(() => import('./components/ThreeEnvironment').then(module => ({ default: module.ThreeEnvironment })))
 
-type Tab = 'Overview' | 'Mission Control' | 'Quick Mission' | 'Scenario Lab' | 'Attack Lab' | 'Fleet' | 'Analytics' | 'History' | 'Research'
+type Tab = 'Overview' | 'Mission Control' | 'Quick Mission' | 'Scenario Lab' | 'Attack Lab' | 'Replay' | 'Fleet' | 'Analytics' | 'History' | 'Research'
 type Config = { uav_count: number; task_count: number; seed: number; duration: number; spoofing_type: string; target_uav: string; spoof_start: number; spoof_duration: number; spoof_magnitude: number; response_policy: string; detector_threshold: number | null }
 const initialConfig: Config = { uav_count: 4, task_count: 10, seed: 21, duration: 180, spoofing_type: 'sudden', target_uav: 'UAV-02', spoof_start: 15, spoof_duration: 35, spoof_magnitude: 3, response_policy: 'adaptive', detector_threshold: null }
-const tabs: Tab[] = ['Overview', 'Mission Control', 'Quick Mission', 'Scenario Lab', 'Attack Lab', 'Fleet', 'Analytics', 'History', 'Research']
+const tabs: Tab[] = ['Overview', 'Mission Control', 'Quick Mission', 'Scenario Lab', 'Attack Lab', 'Replay', 'Fleet', 'Analytics', 'History', 'Research']
 const tabRoutes: Record<Tab, string> = {
   Overview: '/',
   'Mission Control': '/mission-control',
   'Quick Mission': '/quick-mission',
   'Scenario Lab': '/scenario-lab',
   'Attack Lab': '/attack-lab',
+  Replay: '/replay',
   Fleet: '/fleet',
   Analytics: '/analytics',
   History: '/history',
@@ -423,7 +426,7 @@ function App() {
     {!accessPage && tab === 'Overview' && <Overview onNavigate={changeTab} onCreate={() => changeTab('Scenario Lab')} />}
 
     {!accessPage && tab !== 'Overview' && <main className="workspace" ref={storyTopRef}>
-      <div className="workspace-head"><div><div className="breadcrumb"><span>TRINETRA</span><span>/</span><b>{tab.toUpperCase()}</b></div><SectionTitle eyebrow={tab === 'Mission Control' ? 'LIVE OPERATIONS' : tab === 'Quick Mission' ? 'FAST MISSION SETUP' : tab === 'Scenario Lab' ? 'UNIFIED MISSION WORKSPACE' : tab === 'Attack Lab' ? 'SIMULATED ATTACK EXPERIMENTS' : 'RESEARCH WORKSPACE'} title={tab === 'Mission Control' ? 'Mission Control' : tab} note={tab === 'Mission Control' ? 'Authenticated PX4 telemetry · live geographic view' : tab === 'Research' ? 'Research methods and the offline abstract simulation' : undefined}/></div><div className="workspace-head-right">{currentState && tab !== 'Mission Control' && <span className={`mission-state ${currentState.status}`}><i/>{currentState.status.toUpperCase()}</span>}<span className="mono tiny">TRN / LAB / 01</span></div></div>
+      <div className="workspace-head"><div><div className="breadcrumb"><span>TRINETRA</span><span>/</span><b>{tab.toUpperCase()}</b></div><SectionTitle eyebrow={tab === 'Mission Control' ? 'LIVE OPERATIONS' : tab === 'Quick Mission' ? 'FAST MISSION SETUP' : tab === 'Scenario Lab' ? 'UNIFIED MISSION WORKSPACE' : tab === 'Attack Lab' ? 'SIMULATED ATTACK EXPERIMENTS' : tab === 'Replay' ? 'STORED FLIGHT DATA' : 'RESEARCH WORKSPACE'} title={tab === 'Mission Control' ? 'Mission Control' : tab} note={tab === 'Mission Control' ? 'Authenticated PX4 telemetry · live geographic view' : tab === 'Research' ? 'Research methods and the offline abstract simulation' : undefined}/></div><div className="workspace-head-right">{currentState && tab !== 'Mission Control' && <span className={`mission-state ${currentState.status}`}><i/>{currentState.status.toUpperCase()}</span>}<span className="mono tiny">TRN / LAB / 01</span></div></div>
 
       {tab === 'Mission Control' && <Px4MissionControl notice={deployNotice} onDismissNotice={() => setDeployNotice('')} onOpenScenarioLab={() => changeTab('Scenario Lab')}
         canManageFleet={operatorSession?.permissions.includes('scenario.create') ?? false}/>}
@@ -474,6 +477,8 @@ function App() {
 
       {tab === 'Attack Lab' && <AttackLab canEdit={operatorSession?.user.role === 'GENERAL'} initialScenarioId={sharedScenarioId}
         onOpenScenarioLab={scenarioId => { if (scenarioId) setSharedScenarioId(scenarioId); changeTab('Scenario Lab') }}/>}
+
+      {tab === 'Replay' && <MissionReplay/>}
 
       {tab === 'Fleet' && <section className="panel fleet-page"><div className="panel-heading"><div><span className="eyebrow">LIVE STATE INSPECTOR</span><h3>{currentState ? `${Object.keys(currentState.uavs).length} active fleet records` : 'No active mission'}</h3></div>{currentState && <span className="mission-state running"><i/>TICK {currentState.tick}</span>}</div>{currentState ? <div className="fleet-table">{Object.values(currentState.uavs).map(uav => <button className={`fleet-record ${selected === uav.id ? 'chosen' : ''}`} key={uav.id} onClick={() => setSelected(uav.id)}><span className="uav-glyph"><Wind size={16}/></span><b>{uav.id}</b><span>{uav.status.toUpperCase()}</span><span>GT {uav.position.x.toFixed(2)}, {uav.position.y.toFixed(2)}</span><span>GPS {uav.gps.x.toFixed(2)}, {uav.gps.y.toFixed(2)}</span><span>{uav.task_id ?? 'NO TASK'}</span><span>{uav.anomaly_score.toFixed(1)}×</span></button>)}</div> : <button className="button-primary" onClick={() => void createMission(true)}>CREATE A MISSION</button>}</section>}
 

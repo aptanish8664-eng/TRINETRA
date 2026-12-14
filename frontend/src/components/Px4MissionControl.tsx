@@ -132,6 +132,7 @@ export function Px4MissionControl({ notice = '', onDismissNotice, onOpenScenario
   const [threatTiers, setThreatTiers] = useState<Record<string, Tier>>({})
   const [dialog, setDialog] = useState<ControlDialog>(null)
   const [runtimeRoutes, setRuntimeRoutes] = useState<RuntimeRoute[]>([])      // hand-over / resume routes from the threat summary (not the approved plan)
+  const [proposalRoutes, setProposalRoutes] = useState<RuntimeRoute[]>([])    // an open reallocation proposal (nothing sent): preview layer only
   const addThreatAlerts = useCallback((entries: Alert[]) => setThreatAlerts(current => [...current, ...entries].slice(-30)), [])
 
   useEffect(() => {
@@ -331,7 +332,7 @@ export function Px4MissionControl({ notice = '', onDismissNotice, onOpenScenario
     {/* One full-width GPS threat section: headline and alerts, a card per aircraft, the detail strip with every response, the attack story and the response log. */}
     <ThreatMonitor canRecord onTierTransitions={addThreatAlerts} onTiers={setThreatTiers} onRestart={openRestart} deploymentId={hasPlan ? deployment!.id : null}
       selectedId={selectedRow?.id ?? null} onSelect={select} fleet={rows.map(row => ({ id: row.id, role: row.plan?.role ?? null }))} alerts={alerts} acknowledgedAlerts={acknowledged} onAcknowledgeAlert={id => setAcknowledged(current => new Set(current).add(id))}
-      onReassign={(aircraftId, taker) => setDialog({ kind: 'reassign', aircraftId, taker })} onRespond={(aircraftId, action) => setDialog({ kind: 'respond', aircraftId, action })} onThreatState={setBeacon} onRuntimeRoutes={setRuntimeRoutes}/>
+      onReassign={(aircraftId, taker) => setDialog({ kind: 'reassign', aircraftId, taker })} onReallocate={aircraftId => setDialog({ kind: 'reallocate', aircraftId })} onRespond={(aircraftId, action) => setDialog({ kind: 'respond', aircraftId, action })} onThreatState={setBeacon} onRuntimeRoutes={setRuntimeRoutes}/>
 
     {/* Row 2: the map (its own sized, clipped container) and the Deployed mission panel at the same height. */}
     <section className="panel mc-map-panel" aria-label="Mission map" data-mc-panel="map">
@@ -340,7 +341,7 @@ export function Px4MissionControl({ notice = '', onDismissNotice, onOpenScenario
         followControl={<FollowControl options={followOptions(rows)} target={followTarget} following={following && effectiveFollowId !== null} effectiveId={effectiveFollowId}
           note={fellBack ? `${wanted} is no longer in the deployment: following ${effectiveFollowId}.` : followNote} onTarget={chooseFollow} onToggle={toggleFollow}/>}
         beacon={<ThreatBeacon state={beacon} onActivate={activateBeacon}/>}/>
-      <div className="mc-map-frame"><MapErrorBoundary label="The mission map"><CesiumLiveMap vehicles={vehicles} selected={selectedVehicleId} onSelect={select} overlay={overlay} layers={layers} basemap={basemap} reported={activeAttacks} followId={followId} onFollowInterrupted={() => { setFollowing(false); setFollowNote('Following stopped: you moved the map. Press FOLLOW to resume.') }} roles={roleOf} fitSignal={fitSignal} runtimeRoutes={runtimeRoutes}/></MapErrorBoundary>
+      <div className="mc-map-frame"><MapErrorBoundary label="The mission map"><CesiumLiveMap vehicles={vehicles} selected={selectedVehicleId} onSelect={select} overlay={overlay} layers={layers} basemap={basemap} reported={activeAttacks} followId={followId} onFollowInterrupted={() => { setFollowing(false); setFollowNote('Following stopped: you moved the map. Press FOLLOW to resume.') }} roles={roleOf} fitSignal={fitSignal} runtimeRoutes={runtimeRoutes} proposalRoutes={proposalRoutes}/></MapErrorBoundary>
         {vehicles.length === 0 && overlay === null && <div className="mc-map-empty" role="note">No aircraft position and no mission route to draw yet. The map fills in as soon as telemetry or a deployed mission arrives.</div>}</div>
     </section>
     <MissionExecutionPanel deployment={deployment} rows={rows} onEvents={addExecutionEvents} selectedAircraftId={selectedRow?.id ?? null} runs={fleetRuns} onChanged={changed}/>
@@ -348,7 +349,7 @@ export function Px4MissionControl({ notice = '', onDismissNotice, onOpenScenario
     {/* Row 3: the aircraft as compact cards, and the controls of the selected aircraft. */}
     <AircraftGrid rows={rows} selectedId={selectedRow?.id ?? null} onSelect={select} threatTiers={threatTiers} summary={summaryData}/>
     <OperatorActions deploymentId={hasPlan ? deployment!.id : null} selected={selectedRow} summary={summaryData} run={selectedRun} dialog={dialog} onDialog={setDialog} onChanged={changed}
-      onRestart={openRestart} restartBlocked={restartBlocked}/>
+      onRestart={openRestart} restartBlocked={restartBlocked} onProposalRoutes={setProposalRoutes}/>
 
     {/* Row 4: the diagnostics, one tab open at a time. */}
     <DiagnosticsTabs panels={{

@@ -30,7 +30,7 @@ from .auth_routes import require_csrf, require_permission
 from .authorization import Permission
 from .mission_planning.geometry import distance_m
 from .persistence.database import active_mission_execution, add_audit_event, deployment_mission_executions, record_research_decision, update_mission_execution
-from .research import continuity, suggestions
+from .research import continuity, cross_check, suggestions
 from .security import AuthContext
 from .telemetry.mission_executor import invoke_mission_executor
 
@@ -249,7 +249,7 @@ def runtime_routes(deployment_id: str) -> list[dict[str, Any]]:
         plan = flown.get("aircraft")
         if active is None or active["id"] != flown.get("run_id") or plan is None or getattr(plan, "route", None) is None:
             continue
-        out.append({"aircraft_id": aircraft_id, "run_id": flown["run_id"], "covering": flown.get("covering"), "kind": "handover" if flown.get("covering") else "resume",
+        out.append({"aircraft_id": aircraft_id, "run_id": flown["run_id"], "covering": flown.get("covering"), "kind": flown.get("kind") or ("handover" if flown.get("covering") else "resume"),
                     "waypoints": [{"latitude": w.latitude, "longitude": w.longitude, "altitude_m": w.altitude_m, "action": w.action} for w in plan.route.waypoints]})
     return out
 
@@ -285,12 +285,30 @@ def candidate_rows(context: AuthContext, deployment_id: str, original_id: str, t
 
 
 # ---------------------------------------------------------------------------------------------------- threat summary and the story
+def monitor_probability(assessment: Optional[dict[str, Any]]) -> Optional[float]:
+    """The probability the levels use: the model fused with the cooperative cross-check (`monitor_probability`), or the model's own
+    `anomaly_confidence` when there is no fused value (older payloads, cross-check off)."""
+    assessment = assessment or {}
+    for key in ("monitor_probability", "anomaly_confidence"):
+        value = assessment.get(key)
+        if isinstance(value, (int, float)):
+            return float(value)
+    return None
+
+
+def _cross_check_note(assessment: dict[str, Any]) -> str:
+    block = assessment.get("cross_check") or {}
+    if assessment.get("probability_source") == "cross_check" and block.get("reason"):
+        return f" Raised by the cross-check (simulated ranging): {block['reason']}."
+    return ""
+
+
 def _observe(deployment_id: str, rows: list[dict[str, Any]], who: str) -> None:
     now = time.time()
     for row in rows:
         assessment = row.get("assessment") or {}
-        probability = assessment.get("anomaly_confidence")
-        if not isinstance(probability, (int, float)):
+        probability = monitor_probability(assessment)
+        if probability is None:
             continue
         aircraft = row["aircraft_id"]
         with _lock:
@@ -304,9 +322,10 @@ def _observe(deployment_id: str, rows: list[dict[str, Any]], who: str) -> None:
             with _lock:
                 _levels[(deployment_id, aircraft)] = level
             rising = suggestions.LEVELS.index(level) > suggestions.LEVELS.index(previous)
-            story_add(deployment_id, f"level_{level}", (f"The monitor's probability for {aircraft} rose to {probability:.0%}: level {suggestions.HEADLINES[level]}." if rising
+            story_add(deployment_id, f"level_{level}", (f"The monitor's probability for {aircraft} rose to {probability:.0%}: level {suggestions.HEADLINES[level]}." + _cross_check_note(assessment) if rising
                                                             else f"The monitor's probability for {aircraft} fell to {probability:.0%}: level {suggestions.HEADLINES[level]}."),
-                      aircraft=aircraft, data={"probability": round(float(probability), 3), "tier": assessment.get("tier")})
+                      aircraft=aircraft, data={"probability": round(float(probability), 3), "tier": assessment.get("tier"), "model_probability": assessment.get("anomaly_confidence"),
+                                               "source": assessment.get("probability_source", "model")})
 
 
 def _takers_for(context: AuthContext, deployment_id: str, aircraft_id: str, target: Optional[tuple[float, float]]) -> list[str]:
@@ -321,13 +340,13 @@ def threat_summary(deployment_id: str = Query(min_length=1, max_length=64), cont
     deployment, _scenario, plan, roles = _plan_and_roles(context, deployment_id)
     rows = [row for row in _live_rows(context) if row.get("assessment")]
     _observe(deployment["id"], rows, context.user.full_name)
-    best = max(rows, key=lambda row: row["assessment"].get("anomaly_confidence") or 0.0, default=None)
-    probability = float(best["assessment"]["anomaly_confidence"]) if best else None
+    best = max(rows, key=lambda row: monitor_probability(row["assessment"]) or 0.0, default=None)
+    probability = monitor_probability(best["assessment"]) if best else None
     level = suggestions.level_for(probability)
     aircraft_id = best["aircraft_id"] if best else None
     # Reminders are per aircraft: every acknowledged aircraft is checked against ITS OWN probability, so acknowledging one aircraft never hides another.
     raised_again = False
-    probabilities = {row["aircraft_id"]: float(row["assessment"]["anomaly_confidence"]) for row in rows if isinstance((row.get("assessment") or {}).get("anomaly_confidence"), (int, float))}
+    probabilities = {row["aircraft_id"]: monitor_probability(row["assessment"]) for row in rows if monitor_probability(row.get("assessment")) is not None}
     for (dep_key, acked), entry in list(_acks.items()):
         if dep_key != deployment["id"] or acked not in probabilities or probabilities[acked] < entry["reminder_probability"]:
             continue
@@ -358,7 +377,42 @@ def threat_summary(deployment_id: str = Query(min_length=1, max_length=64), cont
             "acknowledgements": [{"aircraft_id": key[1], "at": value["at"], "by": value["by"], "reminder_probability": value["reminder_probability"]} for key, value in _acks.items() if key[0] == deployment["id"]],
             "thresholds": {"watch": suggestions.SUGGEST_WATCH, "act": suggestions.SUGGEST_ACT, "confirmed": suggestions.CONFIRMED_AT}, "explanation": suggestions.EXPLANATION,
             "probability_series": [{"t": round(t, 1), "p": round(p, 3)} for t, p in series], "story": story_for(deployment["id"]), "runtime_routes": runtime_routes(deployment["id"]), "simulation_only": True,
-            "monitor_ready": bool(rows), "note": "The probability is the detector's anomaly confidence. Suggestions are only buttons: nothing is ever pressed for you."}
+            "model_probability": None if best is None else best["assessment"].get("anomaly_confidence"), "probability_source": None if best is None else best["assessment"].get("probability_source", "model"),
+            "cross_check": None if best is None else best["assessment"].get("cross_check"),
+            "cross_check_by_aircraft": {row["aircraft_id"]: _cross_check_brief(row) for row in _all_rows_with_cross_check(context)},
+            "reallocation": _reallocation_hint(deployment["id"], plan, roles, rows),
+            "monitor_ready": bool(rows), "note": ("The probability is the detector's anomaly confidence"
+                                                 + (", raised by the cooperative cross-check when it sees more" if cross_check.mode() == "on" else "; the cooperative cross-check is shown as evidence and does not change it")
+                                                 + " (its inter-aircraft distances are SIMULATED). Suggestions are only buttons: nothing is ever pressed for you.")}
+
+
+def _reallocation_hint(deployment_id: str, plan: Any, roles: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Cheap per-poll flag: which aircraft a reallocation proposal could be asked for (Suspected or above, or holding / returning).
+    The proposal itself is computed only when the operator opens it."""
+    from . import reallocation
+    if not reallocation.enabled():
+        return {"enabled": False, "aircraft": []}
+    planned = {item.uav_id for item in (plan.aircraft if plan is not None else []) if item.route is not None}
+    out = []
+    for row in rows:
+        level = suggestions.level_for(monitor_probability(row.get("assessment")))
+        if row["aircraft_id"] in planned and level in ("suspected", "confirmed") and roles.get(row["aircraft_id"]) in ("primary", "decoy"):
+            out.append({"aircraft_id": row["aircraft_id"], "why": f"level {suggestions.HEADLINES[level]}"})
+    seen = {item["aircraft_id"] for item in out}
+    for aircraft_id in sorted(planned - seen):
+        run = active_mission_execution(aircraft_id)
+        if run is not None and run.get("state") in ("paused", "returning") and roles.get(aircraft_id) in ("primary", "decoy"):
+            out.append({"aircraft_id": aircraft_id, "why": "holding" if run.get("state") == "paused" else "returning to launch"})
+    return {"enabled": True, "aircraft": out}
+
+
+def _all_rows_with_cross_check(context: AuthContext) -> list[dict[str, Any]]:
+    return [row for row in _live_rows(context) if row.get("cross_check") is not None]
+
+
+def _cross_check_brief(row: dict[str, Any]) -> dict[str, Any]:
+    block = row["cross_check"]
+    return {key: block.get(key) for key in ("state", "mode", "probability", "score", "attributable", "fleet_size", "reason", "inactive_reason")}
 
 
 # ---------------------------------------------------------------------------------------------------- audit helper
@@ -387,7 +441,7 @@ def continue_monitoring(aircraft_id: str, payload: ContinueRequest, request: Req
     deployment, _scenario, _plan, _roles = _plan_and_roles(context, payload.deployment_id)
     rows = {row["aircraft_id"]: row for row in _live_rows(context)}
     row = rows.get(aircraft_id)
-    probability = ((row or {}).get("assessment") or {}).get("anomaly_confidence")
+    probability = monitor_probability((row or {}).get("assessment"))
     reminder = payload.reminder_probability if payload.reminder_probability is not None else suggestions.next_reminder(probability if isinstance(probability, (int, float)) else None)
     entry = {"at": _now_iso(), "by": context.user.full_name, "reminder_probability": reminder if reminder is not None else 1.01, "probability_then": probability}
     with _lock:

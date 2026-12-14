@@ -72,11 +72,15 @@ def _message(error: HTTPException) -> str:
 
 
 class HandoverJob:
+    KIND = "handover"                               # audit/story names: "<KIND>_finished"
+    NOUN = "Hand-over"
+
     def __init__(self, *, request: Request, context: AuthContext, deployment: dict[str, Any], aircraft_id: str, taker: str, original: str, roles: dict[str, Any],
                  rejoin: dict[str, Any], run: Optional[dict[str, Any]], taker_run: Optional[dict[str, Any]], taker_plan: Any, taker_airborne: bool, derived: Any, chosen: dict[str, Any]):
         self.id = uuid.uuid4().hex
         self.request, self.context, self.deployment = request, context, deployment
         self.aircraft_id, self.taker, self.original = aircraft_id, taker, original
+        self.takers: list[str] = [taker]           # every aircraft this job commands besides the original (one for a hand-over)
         self.roles, self.rejoin, self.run, self.taker_run = roles, rejoin, run, taker_run
         self.taker_plan, self.taker_airborne, self.derived, self.chosen = taker_plan, taker_airborne, derived, chosen
         self.created_at = _iso()
@@ -110,7 +114,7 @@ class HandoverJob:
     def view(self) -> dict[str, Any]:
         with _lock:
             steps = [dict(item) for item in self.steps]
-        return {"id": self.id, "deployment_id": self.deployment["id"], "aircraft_id": self.aircraft_id, "taker": self.taker, "original": self.original,
+        return {"id": self.id, "kind": self.KIND, "takers": list(self.takers), "deployment_id": self.deployment["id"], "aircraft_id": self.aircraft_id, "taker": self.taker, "original": self.original,
                 "state": self.state, "outcome": self.outcome, "created_at": self.created_at, "finished_at": self.finished_at, "by": self.context.user.full_name,
                 "rejoin": self.rejoin, "steps": steps, "result": self.result, "error": self.error, "simulation_only": True}
 
@@ -376,9 +380,9 @@ class HandoverJob:
             return
         oc = self._oc()
         summary = "; ".join(f"{item['label']}: {item['status']}" for item in self.steps)
-        oc._audit(self.request, self.context, "handover_finished", self.aircraft_id, "success" if state == "completed" else "failed", outcome[:500],
-                  {"handover_job": self.id, "taker": self.taker, "steps": [{k: item[k] for k in ("key", "status", "detail")} for item in self.steps]})
-        oc.story_add(self.deployment["id"], "handover_finished", f"Hand-over of {self.aircraft_id} to {self.taker} {'completed' if state == 'completed' else 'ended with a problem'}: {summary}.",
+        oc._audit(self.request, self.context, f"{self.KIND}_finished", self.aircraft_id, "success" if state == "completed" else "failed", outcome[:500],
+                  {"handover_job": self.id, "taker": self.taker, "takers": list(self.takers), "steps": [{k: item[k] for k in ("key", "status", "detail")} for item in self.steps]})
+        oc.story_add(self.deployment["id"], f"{self.KIND}_finished", f"{self.NOUN} of {self.aircraft_id} to {self.taker} {'completed' if state == 'completed' else 'ended with a problem'}: {summary}.",
                      aircraft=self.aircraft_id, by=self.context.user.full_name, data={"handover_job": self.id, "state": state})
 
     def run_all(self) -> None:
@@ -399,20 +403,20 @@ class HandoverJob:
 
 # ---------------------------------------------------------------------------------------------------- the registry
 def busy_reason(aircraft_id: str) -> Optional[str]:
-    """Why an aircraft cannot be part of another hand-over right now (None: it can)."""
+    """Why an aircraft cannot be part of another hand-over or reallocation right now (None: it can)."""
     with _lock:
         for job in _jobs.values():
             if job.finished_at is not None:
                 continue
-            if aircraft_id == job.taker and job.state == "running":
-                return f"it is taking over {job.aircraft_id}'s route right now"
+            if aircraft_id in job.takers and job.state == "running":
+                return f"it is taking over {job.aircraft_id}'s route right now" if job.KIND == "handover" else f"it is taking over part of {job.aircraft_id}'s route right now"
             if aircraft_id == job.aircraft_id:
-                return f"it is being handed over to {job.taker} right now" if job.state == "running" else "it is being brought back safely after a hand-over"
+                return f"it is being handed over to {job.taker} right now" if job.state == "running" else f"it is being brought back safely after a {job.NOUN.lower()}"
     return None
 
 
 def register(job: HandoverJob) -> None:
-    for aircraft in (job.aircraft_id, job.taker):
+    for aircraft in (job.aircraft_id, *job.takers):
         reason = busy_reason(aircraft)
         if reason:
             from .operator_control import _error

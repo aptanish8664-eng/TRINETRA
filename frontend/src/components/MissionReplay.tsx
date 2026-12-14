@@ -15,7 +15,7 @@ const TICK_MS = 200
 const COLORS = ['#55d9ff', '#ffb35c', '#9b8cff', '#4fcf9a', '#ff7eb6', '#e8e36b']
 const LEVEL_LABEL: Record<ReplayLevel, string> = { clear: 'Clear', watch: 'Watch', suspected: 'Suspected', confirmed: 'Confirmed' }
 const ACTION_LABEL: Record<string, string> = {
-  handover: 'Hand-over', handover_result: 'Hand-over result', return: 'Return to launch', land: 'Land', restart: 'Restart', pause: 'Hold', resume: 'Resume',
+  handover: 'Hand-over', handover_result: 'Hand-over result', reallocation: 'Reallocation', reallocation_result: 'Reallocation result', return: 'Return to launch', land: 'Land', restart: 'Restart', pause: 'Hold', resume: 'Resume',
   resume_on_track: 'Resume on track', continue_monitoring: 'Keep monitoring', start: 'Start', disarm: 'Disarm', switch_primary: 'Switch primary', acknowledge: 'Acknowledge', response: 'Response',
 }
 
@@ -188,7 +188,7 @@ export function MissionReplay({ initialDeploymentId = null }: { initialDeploymen
           <figcaption className="replay-legend">
             <span><i className="swatch flown"/> Flown path (recorded, 1 sample/s)</span>
             <span><i className="swatch planned"/> Planned route (approved plan, not flown data)</span>
-            {flight.runtime_routes.length > 0 && <span><i className="swatch runtime"/> Runtime route (assigned at hand-over: planned, not flown data)</span>}
+            {flight.runtime_routes.length > 0 && <span><i className="swatch runtime"/> Runtime route (assigned at {flight.actions.some(a => a.kind === 'reallocation') ? 'reallocation' : 'hand-over'}: planned, not flown data)</span>}
             <span><i className="swatch attack"/> Attack start</span>
             {!hasTrack && <span className="replay-warn">No flown track recorded: only planned routes are shown.</span>}
           </figcaption>

@@ -147,7 +147,13 @@ def scaled_path(points: list[tuple[float, float]], speed: float, total_s: float)
 def simulate_kinematic_aircraft(rng: np.random.Generator, aircraft_id: str, role: str, path: np.ndarray, attacks: list[AttackConfig], seed: int,
                                 total_s: float, speed: float, offset: tuple[float, float]) -> SimAircraft:
     """Same sensor model as `threat_data.simulate_aircraft` (wind gusts, GPS noise, IMU bias); only the trajectory differs."""
-    xy = kinematic_track(path, speed, total_s) + np.array(offset)
+    return aircraft_from_xy(rng, aircraft_id, role, kinematic_track(path, speed, total_s) + np.array(offset), attacks, seed)
+
+
+def aircraft_from_xy(rng: np.random.Generator, aircraft_id: str, role: str, xy: np.ndarray, attacks: list[AttackConfig], seed: int,
+                     record: Optional[dict[str, float]] = None) -> SimAircraft:
+    """Sensors (wind gusts, GPS noise, IMU bias, battery) and attacks for a given horizontal track sampled at DT.
+    `record`, when given, receives the GPS receiver's per-axis noise (its own accuracy figure); the random draws are unchanged."""
     n = len(xy)
     gust = float(rng.uniform(0.0, 1.2))
     wind = np.zeros((n, 2))
@@ -156,6 +162,8 @@ def simulate_kinematic_aircraft(rng: np.random.Generator, aircraft_id: str, role
     true_pos = np.column_stack([xy + np.cumsum(wind * DT, axis=0), np.full(n, 30.0)])
     true_vel = np.gradient(true_pos, DT, axis=0)
     sigma_gps = float(rng.uniform(0.6, 2.0))
+    if record is not None:
+        record["sigma_gps_m"] = sigma_gps
     gps_pos = true_pos + rng.normal(0, sigma_gps, true_pos.shape) * np.array([1, 1, 0.5])
     gps_vel = true_vel + rng.normal(0, float(rng.uniform(0.08, 0.25)), true_vel.shape)
     bias = np.cumsum(rng.normal(0, 0.004, (n, 3)), axis=0)

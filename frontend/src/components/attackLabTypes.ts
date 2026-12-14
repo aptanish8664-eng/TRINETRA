@@ -197,6 +197,8 @@ export interface EvidenceItem { feature: string; value: number; reference: numbe
 export interface Assessment {
   aircraft_id: string
   anomaly_confidence: number
+  /** The probability the levels use: the model fused with the cooperative cross-check. Absent on older backends and in replays. */
+  monitor_probability?: number | null; model_probability?: number; probability_source?: 'model' | 'cross_check'; cross_check?: CrossCheckBlock | null
   severity: number
   mission_impact: number
   threat_score: number
@@ -248,7 +250,15 @@ export interface LiveDataQuality {
   estimator: { velocity_test_ratio: number | null; horizontal_position_test_ratio: number | null; horizontal_position_accuracy_m: number | null; flags: number } | null
   vibration: { vibration_m_s2: (number | null)[]; accelerometer_clipping: number[] } | null
 }
+/** The cooperative cross-check of one aircraft: SIMULATED inter-aircraft ranging against the distances implied by the reported GPS. */
+export interface CrossCheckPair { peer: string; measured_m: number; gps_implied_m: number; difference_m: number; z: number }
+export interface CrossCheckBlock {
+  state: 'active' | 'warming_up' | 'inactive' | 'no_ranging'; mode: 'on' | 'evidence' | 'off'; simulated_ranging: true; note: string
+  fleet_size: number; attributable?: boolean; score: number | null; probability: number | null; reason: string | null; inactive_reason?: string
+  pairs: CrossCheckPair[]; cap?: 'two_aircraft' | 'model_below_watch' | null; capped?: boolean
+}
 export interface LiveAircraft {
+  cross_check?: CrossCheckBlock | null
   aircraft_id: string; armed: boolean; role: string; role_source: 'deployed_plan' | 'assumed_primary'; state: LiveState
   link: { status: 'connected' | 'stale' | 'disconnected'; telemetry_age_s: number | null; heartbeat_age_s: number | null }
   flight_mode: string | null; rates_hz: Record<string, number | null>; missing_inputs: MissingInput[]

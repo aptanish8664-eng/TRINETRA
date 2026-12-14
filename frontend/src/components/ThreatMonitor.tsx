@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, ChevronDown, ChevronRight, ShieldAlert } from 'lucide-react'
 import { api, type RuntimeRoute, type ThreatSummary } from '../services/api'
 import { formatTime } from '../services/format'
-import { TIER_COLORS, type ActionId, type DecisionRecord, type LiveAircraft, type LiveThreat, type ModelInfo, type Tier } from './attackLabTypes'
+import { TIER_COLORS, type ActionId, type CrossCheckBlock, type DecisionRecord, type LiveAircraft, type LiveThreat, type ModelInfo, type Tier } from './attackLabTypes'
 import { Sparkline, ThreatCard } from './ThreatCard'
 import { audioState, nextSound, onAudioState, playLevel, unlockAudio, type SoundMemory } from './alertSound'
 import { AlertsList, AlertsSummary } from './MissionControlPanels'
@@ -14,6 +14,7 @@ import type { Alert } from './missionControlModel'
 import { toast } from './Toasts'
 import type { ResponseOption } from './attackLabTypes'
 import './threat-panel.css'
+import './reallocation.css'
 
 type Props = {
   canRecord: boolean
@@ -40,6 +41,8 @@ type Props = {
   onThreatState?: (state: ThreatBeaconState) => void
   /** The runtime routes (hand-over, resume from the air) of the same summary, for the map. */
   onRuntimeRoutes?: (routes: RuntimeRoute[]) => void
+  /** Open the reallocation PROPOSAL dialog for an aircraft (nothing is sent until the operator approves it there). */
+  onReallocate?: (aircraftId: string) => void
 }
 
 const SOUND_KEY = 'trinetra.threatSound'
@@ -80,7 +83,23 @@ function LiveNotice({ item }: { item: LiveAircraft }) {
 }
 
 /** Mission Control threat monitor: live assessments computed by the backend from PX4 SITL telemetry, or an offline replay. It never invents values. */
-export function ThreatMonitor({ canRecord, onTierTransitions, onTiers, onRestart, deploymentId = null, selectedId = null, onSelect, fleet = [], alerts = [], acknowledgedAlerts, onAcknowledgeAlert, onReassign, onRespond: onSuggestRespond, onThreatState, onRuntimeRoutes }: Props) {
+/** The cooperative cross-check of the selected aircraft. The inter-aircraft distances are SIMULATED and the panel says so. */
+export function CrossCheckPanel({ block }: { block: CrossCheckBlock | null }) {
+  if (!block) return null
+  const worst = block.pairs.slice(0, 4)
+  return <div className="mc-crosscheck" aria-label="Cross-check (simulated ranging)" data-state={block.state}>
+    <p><b>Cross-check</b> <span className="mc-crosscheck-sim">SIMULATED ranging</span>{block.mode === 'evidence' ? ' · evidence only, it does not change the level' : ''}{' · '}
+      {block.state === 'inactive' || block.state === 'no_ranging' ? `inactive: ${block.inactive_reason ?? 'no distance this moment'}`
+        : block.state === 'warming_up' ? 'collecting 3 s of distances'
+          : block.reason ?? 'the distances agree with the GPS positions'}
+      {block.cap === 'two_aircraft' && block.reason ? ' (two aircraft: capped at Watch)' : ''}
+      {block.cap === 'model_below_watch' && block.capped ? ' (capped at Suspected: the model is below Watch)' : ''}</p>
+    {worst.length > 0 && <table><thead><tr><th>Other aircraft</th><th>Simulated range</th><th>From GPS</th><th>Difference</th></tr></thead>
+      <tbody>{worst.map(pair => <tr key={pair.peer}><td>{pair.peer}</td><td>{pair.measured_m.toFixed(0)} m</td><td>{pair.gps_implied_m.toFixed(0)} m</td><td>{pair.difference_m > 0 ? '+' : ''}{pair.difference_m.toFixed(0)} m</td></tr>)}</tbody></table>}
+  </div>
+}
+
+export function ThreatMonitor({ canRecord, onTierTransitions, onTiers, onRestart, deploymentId = null, selectedId = null, onSelect, fleet = [], alerts = [], acknowledgedAlerts, onAcknowledgeAlert, onReassign, onRespond: onSuggestRespond, onThreatState, onRuntimeRoutes, onReallocate }: Props) {
   const [soundOn, setSoundOn] = useState(readSound)
   const soundRef = useRef(soundOn)
   soundRef.current = soundOn
@@ -259,6 +278,13 @@ export function ThreatMonitor({ canRecord, onTierTransitions, onTiers, onRestart
     const tier = item.assessment.tier
     if (tier === 'Critical') return { text: 'CRITICAL', tone: 'critical' }
     if (summary?.level === 'confirmed' && item.aircraft_id === summary.aircraft_id) return { text: 'CONFIRMED', tone: 'critical' }
+    // The cross-check (simulated ranging) can raise the level above what the model's tier shows: the chip says so.
+    if (item.assessment.probability_source === 'cross_check') {
+      const p = item.assessment.monitor_probability ?? 0
+      const cut = summary?.thresholds ?? { watch: 0.3, act: 0.6 }
+      if (p >= cut.act) return { text: 'SUSPECTED', tone: 'high' }
+      if (p >= cut.watch) return { text: 'WATCH', tone: 'medium' }
+    }
     return tier === 'High' ? { text: 'SUSPECTED', tone: 'high' } : tier === 'Medium' ? { text: 'WATCH', tone: 'medium' } : { text: 'CLEAR', tone: 'low' }
   }
   const fleetRole = new Map(fleet.map(entry => [entry.id, entry.role]))
@@ -270,6 +296,10 @@ export function ThreatMonitor({ canRecord, onTierTransitions, onTiers, onRestart
     <span className="mc-threat-buttons"><button type="button" className="button-primary" disabled={busy} onClick={act}>{suggestion.label.toUpperCase()}</button>
       {suggestion.action !== 'continue_monitoring' && <button type="button" className="button-quiet" disabled={busy} onClick={() => void keepMonitoring()}>KEEP MONITORING</button>}</span>
     <small>Only a suggestion: nothing is pressed for you. Every action stays available.</small></div> : null
+  const reallocatable = summary?.reallocation?.aircraft ?? []
+  const reallocationNode = onReallocate && deploymentId && reallocatable.length > 0 ? <div className="mc-threat-suggest realloc-offer" role="group" aria-label="Task reallocation"><span><b>Reallocation:</b> {reallocatable.map(item => `${item.aircraft_id} (${item.why})`).join(', ')}: its remaining waypoints can be shared among other aircraft.</span>
+    <span className="mc-threat-buttons">{reallocatable.map(item => <button key={item.aircraft_id} type="button" className="button-secondary" onClick={() => onReallocate(item.aircraft_id)}>PROPOSE REALLOCATION · {item.aircraft_id}</button>)}</span>
+    <small>A proposal only: nothing is sent until you approve it.</small></div> : null
   // ---- the beacon: Watch is amber; Suspected, Confirmed and critical states (a Critical tier, a lost link in flight) flash red; acknowledged keeps it steady red
   const criticalItem = flying.find(item => item.state === 'live' && item.assessment?.tier === 'Critical') ?? null
   const lostItem = flightRunning ? flying.find(item => item.state === 'link_lost') ?? null : null
@@ -298,7 +328,7 @@ export function ThreatMonitor({ canRecord, onTierTransitions, onTiers, onRestart
     if (!flightRunning) { soundMemory.current = {}; return }
     for (const item of flying) {
       if (item.state !== 'live' || !item.assessment) continue
-      const level = nextSound(soundMemory.current, item.aircraft_id, { probability: item.assessment.anomaly_confidence, tier: item.assessment.tier }, thresholds, Date.now())
+      const level = nextSound(soundMemory.current, item.aircraft_id, { probability: item.assessment.monitor_probability ?? item.assessment.anomaly_confidence, tier: item.assessment.tier }, thresholds, Date.now())
       if (level && soundRef.current) playLevel(level, item.aircraft_id)
     }
   }, [live])      // eslint-disable-line react-hooks/exhaustive-deps -- one decision per new answer from the backend
@@ -314,6 +344,7 @@ export function ThreatMonitor({ canRecord, onTierTransitions, onTiers, onRestart
       {summary && <>
         <b className="mc-threat-headline" role="status">{LEVEL_TEXT[summary.level] ?? summary.headline}</b>
         <span className="mc-threat-stat" title="The detector's probability for the most suspicious aircraft"><small>PROBABILITY</small><b>{pct(summary.probability)}</b></span>
+        {summary.probability_source === 'cross_check' && <span className="mc-threat-stat" title="The cooperative cross-check (SIMULATED inter-aircraft ranging) raised this; the model alone is lower"><small>FROM CROSS-CHECK · MODEL</small><b>{pct(summary.model_probability ?? null)}</b></span>}
         <span className="mc-threat-stat"><small>AIRCRAFT</small><b>{summary.aircraft_id ?? '—'}</b></span>
         <span className="mc-threat-stat"><small>TIER</small><b>{summary.tier ?? '—'}</b></span>
         <p className="mc-threat-explain">{summary.monitor_ready ? summary.explanation[summary.level] : 'The monitor needs about 10 s of flight data before it can assess an aircraft.'}</p></>}
@@ -327,6 +358,7 @@ export function ThreatMonitor({ canRecord, onTierTransitions, onTiers, onRestart
     </div>
     {alertsOpen && onAcknowledgeAlert && alerts.length > 0 && <AlertsList alerts={alerts} acknowledged={acked} onAcknowledge={onAcknowledgeAlert}/>}
     {summary?.raised_again && <p className="mc-threat-raised" role="alert"><ShieldAlert size={14}/> Raised again: the probability reached the reminder you set.</p>}
+    {reallocationNode}
     {summary && !suggestion && summary.acknowledged && <p className="mc-threat-ack">Acknowledged by {summary.acknowledged.by}: keep flying and keep monitoring. It is raised again at {pct(summary.acknowledged.reminder_probability)}.</p>}
     {idle && <p className="threat-waiting" role="status">
       <span>Waiting for a flight.</span>
@@ -388,6 +420,7 @@ export function ThreatMonitor({ canRecord, onTierTransitions, onTiers, onRestart
                 responses={!lost && !landed ? responses[item.aircraft_id] : undefined} onRespond={(action, candidate) => respond(item.aircraft_id, action, candidate)} onRestart={onRestart} onReassign={onReassign ? () => onReassign(item.aircraft_id) : undefined}
                 suggestion={item.aircraft_id === affectedId ? suggestionNode : null}
                 highlighted={!lost && !landed && item.assessment?.tier !== undefined && item.assessment.tier !== 'Low'} onConfirm={(action, candidate) => recordLive(item.aircraft_id, action, candidate)}/>
+              <CrossCheckPanel block={item.assessment?.cross_check ?? item.cross_check ?? null}/>
               {item.state === 'live' && optional.length > 0 && <p className="threat-live-note amber" role="status"><b>Input missing (score still computed):</b> {optional.map(entry => `${entry.title} — ${entry.meaning}`).join(' ')}</p>}
               {item.state === 'live' && quality && quality.flags.length > 0 && <p className="threat-live-note" role="status">{quality.flags.join(' ')}</p>}
             </div>

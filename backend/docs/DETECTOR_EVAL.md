@@ -224,6 +224,7 @@ Caveat: even on attack-free flight a single sample sometimes reaches Watch. At 5
 ## 5. What this does not show
 
 - **Synthetic only.** It is not PX4 SITL and not a real aircraft.
+- **No holds or returns.** The flights here never stop. A live run later showed false alarms during exactly those manoeuvres: see section 8.
 - **A simple simulator.** The kinematic simulator is a point mass with an acceleration limit. It has no PX4 controller, no climb or landing phases and no wind-speed dependence, and its GPS noise does not change with speed. Real behaviour at 30-60 m/s may differ.
 - **Small samples per attack type.** 20 flights per attack type per speed gives wide intervals (for example 0.65 has a 95% interval of about 0.43-0.82). Differences of less than about 0.2 between detectors for one attack type and speed are not evidence of a difference.
 - **M0 is a reproduction, not the deployed model.** The deployed model d9d7d3e7b267, trained with live clean flights, was not evaluated here.
@@ -273,3 +274,25 @@ What this rerun does:
 - Existing files are copied to `<work-dir>/baseline_copies/` first, and nothing in `research_artifacts/` is written.
 - The command refuses `--work-dir research_artifacts`.
 - **Not tested:** whether `dataset_v3`'s column layout matches the extension's. If it doesn't, `combine_datasets` stops with a "column layout differs" error.
+
+## 8. Limitation seen live: false alarms during Hold and Return to launch
+
+Added 2026-12-12, from a live PX4 SITL run in the VM **with no GPS fault injected** (model: the M0 reproduction). This is a limitation of the current detector. **It has not been fixed.**
+
+The operator held px4-1, then had it return to launch. The threat level shown, in seconds after the Hold command:
+
+| Time after Hold | px4-1 level | What px4-1 was doing |
+|---|---|---|
+| +11 s | Watch | holding |
+| +13 to +43 s | Suspected | holding, then returning (from about +22 s) |
+| +44 to +112 s | **Confirmed** | returning |
+| +113 to +126 s | Suspected | returning |
+| +128 to +137 s | Watch | returning |
+
+- The model's probability reached 0.97. The alarm came from the model: the cross-check scores stayed below its threshold throughout.
+- px4-2 reached Watch (0.47) while it started its new route in the same run.
+- While flying normally (including take-off and landing) in the same and two other unattacked runs, the model's probability never went above 0.28. One of those runs was held too, but recording stopped about 10 s after the Hold, before this alarm would have shown.
+- **Likely cause, not verified:** the training flights move at a constant speed along their route and never stop, so hovering and returning are outside what the model has seen.
+- **Scope:** seen in one run (one Hold, one Return), on the reproduction. The Windows model was not tested.
+- **Effect:** a Hold or Return that the operator commanded can raise the level on a healthy aircraft and offer responses, including reallocation. A healthy aircraft at Suspected would also be left out as a taker.
+- A fix would need training and validation flights that include holds and returns, then a new evaluation.

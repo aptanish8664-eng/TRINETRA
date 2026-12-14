@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AlertTriangle, Home, Pause, Play, PlaneLanding, RotateCcw } from 'lucide-react'
-import { api, type AircraftSummary, type ExecutionView, type HandoverJob, type HandoverStep, type OriginalChoice, type ReassignOptions, type ResumePreview } from '../services/api'
+import { api, type AircraftSummary, type ExecutionView, type HandoverJob, type OriginalChoice, type ReassignOptions, type ResumePreview, type RuntimeRoute } from '../services/api'
+import { HANDOVER_POLL_MS, HandoverSteps } from './HandoverSteps'
+import { ReallocationDialog } from './ReallocationDialog'
 import { ConfirmDialog } from './ConfirmDialog'
 import { DetailDrawer } from './MissionControlPanels'
 import { ROLE_COLORS, batteryTone, landState, type AircraftRow } from './missionControlModel'
 import { toast } from './Toasts'
 import './handover.css'
+
+export { HANDOVER_POLL_MS, HandoverSteps }
 
 const NO_DATA = 'no data'
 const message = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
@@ -99,30 +103,6 @@ export function ResumeDialog({ aircraftId, deploymentId, onClose, onDone }: { ai
       <button type="button" className="button-quiet" onClick={onClose}>{result?.kind === 'ok' ? 'CLOSE' : 'CANCEL'}</button></div>
   </ConfirmDialog>
 }
-
-const STEP_ICON: Record<HandoverStep['status'], string> = { pending: '·', running: '…', ok: '✓', failed: '✕', skipped: '–', warning: '!' }
-const JOB_STATE: Record<HandoverJob['state'], string> = {
-  running: 'Handing over…', handed_over: 'Handed over. The original aircraft is being brought to safety; this keeps updating.',
-  completed: 'Hand-over complete.', failed: 'The hand-over ended with a problem: see the failed step.',
-}
-const clock = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '')
-
-/** The steps of one hand-over job, exactly as the server reports them (nothing is inferred here). */
-export function HandoverSteps({ job }: { job: HandoverJob }) {
-  return <div aria-live="polite">
-    <p className="mc-handover-state" role="status"><b>{JOB_STATE[job.state]}</b>{job.outcome && job.state !== 'running' ? ` ${job.outcome}` : ''}</p>
-    <ol className="mc-handover-steps" aria-label="Hand-over steps">
-      {job.steps.map(step => <li key={step.key} className={`mc-handover-step ${step.status}`} data-step={step.key} data-status={step.status}>
-        <span className="mc-handover-icon" aria-hidden="true">{STEP_ICON[step.status]}</span>
-        <span><b>{step.label}</b> · {step.status}</span>
-        <time>{clock(step.finished_at ?? step.started_at)}</time>
-        {step.detail && <p>{step.detail}</p>}
-      </li>)}
-    </ol>
-  </div>
-}
-
-export const HANDOVER_POLL_MS = 1500
 
 export function ReassignDialog({ aircraftId, deploymentId, preselect, onClose, onDone }: { aircraftId: string; deploymentId: string; preselect?: string; onClose: () => void; onDone: () => void }) {
   const [options, setOptions] = useState<ReassignOptions | null>(null)
@@ -226,14 +206,14 @@ export function mergeReasons(reasons: [string, string][]): [string, string][] {
   return Array.from(merged, ([reason, names]) => [names.join(' · '), reason])
 }
 
-export type ControlDialog = { kind: 'resume' | 'reassign' | 'switch' | 'respond'; aircraftId: string; taker?: string; action?: 'hold' | 'return_to_launch' } | null
+export type ControlDialog = { kind: 'resume' | 'reassign' | 'switch' | 'respond' | 'reallocate'; aircraftId: string; taker?: string; action?: 'hold' | 'return_to_launch' } | null
 
 /**
  * Keep control: every action for the SELECTED aircraft in one separate panel. Flight (Pause, Resume), guidance (Resume on track, Reassign, Switch primary, Keep monitoring)
  * and, set apart in red, the ones that end the flight or reset the simulation (Return, Land here, Restart at mission start): each of those asks first.
  * Available at any time, with or without a threat. A control that cannot be used stays visible, disabled, with the reason beside it.
  */
-export function OperatorActions({ deploymentId, selected, summary, run, dialog, onDialog, onChanged, onRestart, restartBlocked = '' }: {
+export function OperatorActions({ deploymentId, selected, summary, run, dialog, onDialog, onChanged, onRestart, restartBlocked = '', onProposalRoutes }: {
   deploymentId: string | null; selected: AircraftRow | null; summary: AircraftSummary | null
   /** The newest run of the selected aircraft: null when it has none (a standby on the ground), undefined while the runs are still being read. */
   run: ExecutionView | null | undefined
@@ -242,6 +222,8 @@ export function OperatorActions({ deploymentId, selected, summary, run, dialog, 
   onRestart?: () => void
   /** Why Restart at mission start cannot be used (no mission, legacy mission); empty when it can. */
   restartBlocked?: string
+  /** The routes of an open reallocation PROPOSAL, for the map's preview layer (empty once approved or closed). */
+  onProposalRoutes?: (routes: RuntimeRoute[]) => void
 }) {
   const [busy, setBusy] = useState('')
   const [result, setResult] = useState<Result>(null)
@@ -301,6 +283,7 @@ export function OperatorActions({ deploymentId, selected, summary, run, dialog, 
     </ConfirmDialog>}
     {dialog?.kind === 'resume' && <ResumeDialog aircraftId={dialog.aircraftId} deploymentId={deploymentId} onClose={() => onDialog(null)} onDone={onChanged}/>}
     {dialog?.kind === 'reassign' && <ReassignDialog aircraftId={dialog.aircraftId} deploymentId={deploymentId} preselect={dialog.taker} onClose={() => onDialog(null)} onDone={onChanged}/>}
+    {dialog?.kind === 'reallocate' && <ReallocationDialog aircraftId={dialog.aircraftId} deploymentId={deploymentId} onClose={() => onDialog(null)} onDone={onChanged} onProposalRoutes={onProposalRoutes}/>}
     {dialog?.kind === 'switch' && <SwitchDialog aircraftId={dialog.aircraftId} candidates={flyingDecoys} onClose={() => onDialog(null)} onDone={onChanged}/>}
     {dialog?.kind === 'respond' && dialog.action && <RespondDialog aircraftId={dialog.aircraftId} action={dialog.action} onClose={() => onDialog(null)} onDone={onChanged}/>}
   </section>

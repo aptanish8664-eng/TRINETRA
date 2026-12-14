@@ -76,6 +76,7 @@ from .response_routes import router as response_router
 from .restart_routes import router as restart_router
 from .summary_routes import router as summary_router
 from .operator_control import router as operator_router
+from .reallocation import router as reallocation_router
 from .replay_routes import router as replay_router
 from .simulation.detector import DETECTOR_VERSION
 from .simulation.engine import SIMULATION_VERSION, Simulation, SimulationConfig
@@ -212,6 +213,7 @@ app.include_router(response_router)
 app.include_router(restart_router)
 app.include_router(summary_router)
 app.include_router(operator_router)
+app.include_router(reallocation_router)
 app.include_router(replay_router)
 app.include_router(general_scenario_router)
 
@@ -254,6 +256,7 @@ px4_udp_transport: asyncio.DatagramTransport | None = None
 px4_udp_protocol: Px4MavlinkProtocol | None = None
 px4_udp_error_code: str | None = None
 gazebo_pose_store = GazeboPoseStore()
+research_routes.pose_store = gazebo_pose_store   # simulator truth, used ONLY to simulate inter-aircraft ranging for the cross-check
 gazebo_pose_udp_transport: asyncio.DatagramTransport | None = None
 gazebo_pose_udp_protocol: GazeboPoseProtocol | None = None
 gazebo_pose_udp_error_code: str | None = None

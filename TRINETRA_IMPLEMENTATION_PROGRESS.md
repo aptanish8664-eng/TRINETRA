@@ -1623,3 +1623,44 @@ The Land fallback and the stale-telemetry extension did not trigger live, becaus
   - live SITL flights above 16 m/s;
   - deploying M1 to the live monitor (not done; it would need a live check first).
 - **Tests after this milestone:** backend `../.venv/bin/python -m pytest -q tests` gives **833 passed, 1 skipped** (baseline 807 + 1; 826 + 1 after the hand-over/replay work, plus the 7 new detector tests). The frontend was not changed by this milestone.
+
+## Cooperative defense: cross-check and task reallocation (2026-12-12, Mac copy, branch `feature-cooperative-defense`)
+
+Software-only (PX4 SITL and synthetic evaluation). Feature documents: `backend/docs/CROSS_CHECK.md`, `backend/docs/REALLOCATION.md`, `backend/docs/DETECTOR_EVAL.md` section 8.
+
+### Implemented
+- **Cross-check** (`TRINETRA_CROSS_CHECK` = `evidence` by default, `on` for fusion, `off`): `app/research/cross_check.py` (new), wired in `app/research_routes.py`, `app/main.py`, `app/operator_control.py`; shown in `ThreatMonitor.tsx`. Ranging is simulated; the detector never sees an aircraft's own true position.
+- **Reallocation** (`TRINETRA_REALLOCATION` = on by default): `app/reallocation.py` (new), reuses the hand-over job in `app/handover.py`; dialog `ReallocationDialog.tsx`, map preview in `CesiumLiveMap.tsx`.
+- **Evaluations:** `app/research/cross_check_eval.py`, `reallocation_eval.py` (new); `detector_eval.py` split into two functions with identical output.
+- **Default changed to evidence-only** at the end of the work. The approved rule was "if the offline experiment shows it raises false alarms, switch to evidence-only". It did (validation Watch 17.1 to 17.55 per hour). An earlier 0.5 per hour tolerance in the code had not been approved and was removed.
+- **Fixed after the live run:** the mission replay did not list reallocations (`app/replay_routes.py`, `MissionReplay.tsx`); the proposal dialog presented cruise-only times as route times (wording only).
+
+### Results
+- Offline, 848 faulted synthetic flights (M0 reproduction, 1 m ranging noise): detection with the cross-check is the same as the model alone (Watch 76 %, Suspected 79 %, Confirmed 76 %); false Watch per hour 18.96 to 19.18; unaffected aircraft flagged at Watch 339 to 394 of 528.
+- Offline reallocation: covers 100 % with no standby (hand-over cannot), but is usually slower than a hand-over when the takers fly their own routes.
+- Live, three flights with no fault injected, flown with fusion on: the cross-check caused two one-poll Watch alarms. One reallocation ran to completion (4 of 4 waypoints, approved plan unchanged).
+
+### Limitations and open items (not fixed)
+- **Detector false alarm:** px4-1 went to Suspected while holding and Confirmed while returning, with nothing injected. It came from the model (M0 reproduction), not the cross-check. Likely cause, not verified: no holds or returns in the training flights. Seen in one run.
+- The cross-check cannot see a change that is identical on every aircraft.
+- The proposal's "extra time" was 7 s; 111 s was measured. The endurance rule uses the same cruise-only figure.
+- After a decoy takes a primary's waypoints no aircraft is primary. Needs a decision.
+- "Standby first" sets who is considered; the work goes to whoever adds the least distance.
+- One frontend test is flaky/known-failing: `Px4MissionControl` "with no aircraft and no deployment shows honest empty states" (passed in 1 of 3 runs).
+
+### Not tested
+- Live runs with an injected GPS fault (not run; detection results are offline only).
+- The evidence-only default live (unit-tested only), and the new screens in a browser.
+- Live: hand-over comparison, more than one taker, a standby taker, a failing taker.
+- The Windows app model `d9d7d3e7b267` / `dataset_v3`, and anything on Windows (`backend/tools` is unchanged).
+
+### Tests
+- Backend `../.venv/bin/python -m pytest -q tests`: **861 passed, 1 skipped** (baseline 833 + 1).
+- Frontend `npm test`: **450 passed, 1 failed** (the known one) in 2 of 3 runs, 451 passed in the other (baseline 444 passed + 1 failing). `npx tsc --noEmit -p .` clean; `npm run build` succeeded.
+- Both offline evaluations re-run to identical results.
+
+### Live test material
+`backend/research_artifacts/cross_defense_live/` (git-ignored): the driver script, analysis scripts, recorded polls and the scratch database. The driver creates no Attack Lab experiment.
+
+### Next step
+Review `git diff` and the new files. Decide the role after reallocation, and whether to add hold/return flights to detector training.

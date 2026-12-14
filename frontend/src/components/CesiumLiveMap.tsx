@@ -31,6 +31,8 @@ type Props = {
   fitSignal?: number
   /** Routes flown now that are NOT the approved plan's (hand-over, resume from the air): drawn with a short amber dash and a RUNTIME label. */
   runtimeRoutes?: RuntimeRoute[]
+  /** An open reallocation PROPOSAL (nothing has been sent): drawn dotted purple and labelled "not approved". */
+  proposalRoutes?: RuntimeRoute[]
 }
 
 const UAV_ICON = `data:image/svg+xml;charset=UTF-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path fill="#a7e8ff" stroke="#07111d" stroke-width="3" d="M32 4 39 27 58 35 57 42 38 38 35 59 29 59 26 38 7 42 6 35 25 27z"/><circle cx="32" cy="32" r="5" fill="#55d9ff" stroke="#07111d" stroke-width="2"/></svg>')}`
@@ -39,9 +41,12 @@ const SATELLITE_URL = 'https://services.arcgisonline.com/ArcGIS/rest/services/Wo
 const OVERLAY_PREFIX = 'mc:'
 const RUNTIME_PREFIX = 'mcrt:'
 export const RUNTIME_ROUTE_COLOR = '#ffd166'
+const PROPOSAL_PREFIX = 'mcpr:'
+export const PROPOSAL_ROUTE_COLOR = '#c084fc'
 
 /** The map label of a runtime route: it says plainly that this is not the approved plan's route. */
 export function runtimeRouteLabel(route: RuntimeRoute): string {
+  if (route.kind === 'reallocation' && route.covering) return `RUNTIME ROUTE ${route.aircraft_id} (own route + part of ${route.covering}'s)`
   return route.kind === 'handover' && route.covering ? `RUNTIME ROUTE ${route.aircraft_id} (covering ${route.covering})` : `RUNTIME ROUTE ${route.aircraft_id} (resumed)`
 }
 
@@ -84,8 +89,12 @@ function vehicleLabel(vehicle: Px4TelemetryVehicle): string {
   ].filter(Boolean).join(' · ')
 }
 
+export function proposalRouteLabel(route: RuntimeRoute): string {
+  return `PROPOSAL ${route.aircraft_id} (part of ${route.covering}'s route, not approved)`
+}
+
 export function CesiumLiveMap({
-  vehicles, selected, onSelect, overlay, layers = DEFAULT_LAYERS, basemap = DEFAULT_BASEMAP, followId = null, onFollowInterrupted, roles, reported, fitSignal = 0, runtimeRoutes,
+  vehicles, selected, onSelect, overlay, layers = DEFAULT_LAYERS, basemap = DEFAULT_BASEMAP, followId = null, onFollowInterrupted, roles, reported, fitSignal = 0, runtimeRoutes, proposalRoutes,
 }: Props) {
   const hostRef = useRef<HTMLDivElement>(null)
   const viewerRef = useRef<Viewer | null>(null)
@@ -543,6 +552,33 @@ export function CesiumLiveMap({
       }
     }).catch(() => setMapError('Cesium could not draw the runtime route layer.'))
   }, [runtimeKey, selected, layers.routes, layers.labels, viewerReady])
+
+  // Proposal preview: its own layer, removed as soon as the proposal dialog closes or the proposal is approved.
+  const proposalKey = JSON.stringify(proposalRoutes ?? [])
+  useEffect(() => {
+    const viewer = viewerRef.current
+    if (!viewerReady || !viewer || viewer.isDestroyed()) return
+    void import('cesium').then(Cesium => {
+      if (viewer.isDestroyed()) return
+      for (const entity of viewer.entities.values.slice()) if (entity.id.startsWith(PROPOSAL_PREFIX)) viewer.entities.remove(entity)
+      const color = Cesium.Color.fromCssColorString(PROPOSAL_ROUTE_COLOR)
+      for (const route of (JSON.parse(proposalKey) as RuntimeRoute[])) {
+        const points = route.waypoints
+        if (points.length < 2) continue
+        viewer.entities.add({
+          id: `${PROPOSAL_PREFIX}${route.aircraft_id}:path`,
+          polyline: { positions: points.map(point => Cesium.Cartesian3.fromDegrees(point.longitude, point.latitude, point.altitude_m)), width: 3,
+            material: new Cesium.PolylineDashMaterialProperty({ color, dashLength: 4, dashPattern: 0x1111 }) },
+        })
+        const anchor = points.find(point => point.action !== 'takeoff') ?? points[0]
+        viewer.entities.add({
+          id: `${PROPOSAL_PREFIX}${route.aircraft_id}:label`, position: Cesium.Cartesian3.fromDegrees(anchor.longitude, anchor.latitude, anchor.altitude_m),
+          label: { text: proposalRouteLabel(route), font: '12px sans-serif', fillColor: color, outlineColor: Cesium.Color.fromCssColorString('#06101b'), outlineWidth: 3,
+            style: Cesium.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cesium.Cartesian2(0, -36), disableDepthTestDistance: Number.POSITIVE_INFINITY },
+        })
+      }
+    }).catch(() => setMapError('Cesium could not draw the proposal layer.'))
+  }, [proposalKey, viewerReady])
 
   // Fit to mission: runs only when the toolbar button increments `fitSignal`.
   useEffect(() => {

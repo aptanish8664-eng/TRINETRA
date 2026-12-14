@@ -36,6 +36,7 @@ router = APIRouter()
 ACTION_TYPES: dict[str, str] = {
     "mission_execution_started": "start", "mission_execution_pause": "pause", "mission_execution_resume": "resume", "mission_execution_abort": "return",
     "aircraft_land_here": "land", "aircraft_disarm": "disarm", "reassign": "handover", "handover_land_fallback": "land", "handover_finished": "handover_result",
+    "reallocation_approved": "reallocation", "reallocation_finished": "reallocation_result",
     "resume_on_track": "resume_on_track", "continue_monitoring": "continue_monitoring", "threat_response": "response",
     "simulation_restart": "restart", "simulation_switch_restart": "restart", "simulation_restart_partial_accepted": "restart",
 }

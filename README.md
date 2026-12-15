@@ -100,6 +100,8 @@ To install PX4 and Gazebo, follow [docs/PX4_SETUP.md](docs/PX4_SETUP.md). The we
 
 Setup works **only once**, and **only from the computer that runs the backend**. It does not exist once any account exists.
 
+Each copy of the project keeps its own database. The sample data is a snapshot taken when it was loaded, so changes made on one computer do not appear on another.
+
 If you already have a `backend/trinetra.db` with users in it, the panel is not shown. To start fresh, stop the backend and delete that file once (with `trinetra.db-wal` and `trinetra.db-shm` if present). This erases everything in it, so keep a copy if it matters.
 
 ## Setup (first time)
@@ -314,8 +316,8 @@ Jumps are the quickest attacks to detect. The gradual drift on a decoy is the le
 
 | What | From | Command | Result on a fresh clone |
 |---|---|---|---|
-| Backend tests | `backend` | `..\.venv\Scripts\python.exe -m pytest -q tests` | 762 passed, 1 skipped |
-| Frontend tests | `frontend` | `npm.cmd test` | 434 passed (39 files) |
+| Backend tests | `backend` | `..\.venv\Scripts\python.exe -m pytest -q tests` | 898 passed, 1 skipped |
+| Frontend tests | `frontend` | `npm.cmd test` | 484 passed |
 | Type check | `frontend` | `npx.cmd tsc --noEmit -p .` | no errors |
 | Production build | `frontend` | `npm.cmd run build` | succeeds (warns about one large chunk) |
 

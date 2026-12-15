@@ -55,6 +55,8 @@ describe('first-time setup panel', () => {
     expect(screen.getByText('Use a password of 12 to 128 characters.')).toBeTruthy()
     submit(throwaway(), throwaway())
     expect(screen.getByText('The two passwords are different.')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: throwaway() } })
+    expect(screen.queryByText('The two passwords are different.')).toBeNull()      // an old error does not linger
     expect(apiMock.firstRunSetup).not.toHaveBeenCalled()
   })
 

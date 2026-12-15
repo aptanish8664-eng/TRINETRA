@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import { ArrowRight, Eye, EyeOff, KeyRound, LockKeyhole, UserRound } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, KeyRound, LockKeyhole, ShieldCheck, UserRound } from 'lucide-react'
 import { BrandMark } from './BrandMark'
+import { EyeStages } from './EyeStages'
 import type { UserSession } from '../services/auth'
 import { api, ApiError } from '../services/api'
 
@@ -22,9 +23,13 @@ export function FirstRunSetup({ pane, onCreated, onClosed }: {
   // The account exists but the sample data did not load: say so before going on.
   const [created, setCreated] = useState<{ session: UserSession; warning: string } | null>(null)
 
+  const longEnough = password.length >= 12 && password.length <= 128
+  const matching = confirm !== '' && password === confirm
+  const stage = !longEnough ? 0 : !matching ? 1 : 2
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (password.length < 12 || password.length > 128) {
+    if (!longEnough) {
       setMessage('Use a password of 12 to 128 characters.')
       return
     }
@@ -49,22 +54,30 @@ export function FirstRunSetup({ pane, onCreated, onClosed }: {
   }
 
   const passwordField = (label: string, value: string, change: (next: string) => void) =>
-    <label className="access-field"><span>{label}</span><span className="access-input"><LockKeyhole size={15}/><input type={visible ? 'text' : 'password'} autoComplete="new-password" value={value} onChange={event => change(event.target.value)} aria-label={label}/><button className="visibility-toggle" type="button" onClick={() => setVisible(shown => !shown)} aria-label={`${visible ? 'Hide' : 'Show'} ${label.toLowerCase()}`}>{visible ? <EyeOff size={15}/> : <Eye size={15}/>}</button></span></label>
+    <label className="access-field"><span>{label}</span><span className="access-input"><LockKeyhole size={15}/><input type={visible ? 'text' : 'password'} autoComplete="new-password" value={value} onChange={event => { change(event.target.value); if (!closed) setMessage('') }} aria-label={label}/><button className="visibility-toggle" type="button" onClick={() => setVisible(shown => !shown)} aria-label={`${visible ? 'Hide' : 'Show'} ${label.toLowerCase()}`}>{visible ? <EyeOff size={15}/> : <Eye size={15}/>}</button></span></label>
 
   return <div className={`access-form-wrap ${pane ? 'login-pane-body' : ''}`}>
     {pane && <div className="login-pane-brand"><BrandMark surface="dark" height={50}/></div>}
+    <span className="first-run-badge"><ShieldCheck size={13}/> ONE-TIME SETUP · THIS COMPUTER ONLY</span>
     <h1 className="login-headline">First-time <em>setup.</em></h1>
     <p className="first-run-note">Choose the password for the General account. This can only be done once, and only on this computer.</p>
     {created ? <>
       <div className="access-form-message is-error" role="status">{created.warning}</div>
       <button className="access-submit" type="button" onClick={() => onCreated(created.session)}>CONTINUE <ArrowRight size={15}/></button>
-    </> : <form className="access-form" onSubmit={submit} noValidate>
-      <label className="access-field"><span>Username</span><span className="access-input"><UserRound size={15}/><input value={GENERAL_USERNAME} readOnly autoComplete="username" aria-label="Username"/></span></label>
+    </> : <>
+    <EyeStages active={stage} failed={Boolean(message)} labels={['PASSWORD', 'CONFIRM', 'CREATE']} markDone/>
+    <form className="access-form" onSubmit={submit} noValidate>
+      <label className="access-field"><span>Username <i className="first-run-fixed">FIXED</i></span><span className="access-input is-fixed"><UserRound size={15}/><input value={GENERAL_USERNAME} readOnly autoComplete="username" aria-label="Username"/><LockKeyhole size={13}/></span></label>
       {passwordField('Password', password, setPassword)}
       {passwordField('Confirm password', confirm, setConfirm)}
+      <ul className="first-run-rules" aria-label="Password requirements">
+        <li className={longEnough ? 'met' : ''}>12 to 128 characters</li>
+        <li className={matching ? 'met' : ''}>Both passwords match</li>
+      </ul>
       <button className="access-submit" type="submit" disabled={busy || closed}>{busy ? 'CREATING…' : <><KeyRound size={15}/> Create General account <ArrowRight size={15}/></>}</button>
-      <div className={`access-form-message ${message ? 'is-error' : ''}`} role="status" aria-live="polite">{message || 'At least 12 characters.'}</div>
+      <div className={`access-form-message ${message ? 'is-error' : ''}`} role="status" aria-live="polite">{message}</div>
       {closed && <button className="access-submit" type="button" onClick={onClosed}>GO TO SIGN IN <ArrowRight size={15}/></button>}
-    </form>}
+    </form>
+    </>}
   </div>
 }

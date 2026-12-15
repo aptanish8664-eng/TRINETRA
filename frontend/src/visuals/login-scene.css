@@ -11,7 +11,16 @@
 .is-login .access-card { align-self: flex-end; margin: 0; width: clamp(400px, 30vw, 440px); max-width: 100%; padding: 22px 28px 24px; max-height: none; overflow: visible; background: rgba(5, 13, 23, .82); border: 1px solid rgba(190, 230, 245, .24); border-radius: 2px; box-shadow: none; }
 .is-login .access-form-wrap { max-width: none; margin: 0; }
 .login-pane-brand { display: flex; align-items: center; margin-bottom: 12px; }
-.first-run-note { margin: 0 0 14px; color: #9fb3c3; font-size: var(--fs-label); line-height: 1.6; }
+.first-run-note { margin: 0 0 12px; color: #9fb3c3; font-size: var(--fs-label); line-height: 1.55; }
+.first-run-badge { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 8px; padding: 4px 9px; border: 1px solid rgba(85, 217, 255, .45); border-radius: 999px; background: rgba(85, 217, 255, .1); color: #9be7ff; font-size: var(--fs-caption); letter-spacing: var(--tracking-caps); }
+.first-run-fixed { padding: 1px 6px; border: 1px solid rgba(195, 211, 223, .35); border-radius: 3px; font-style: normal; color: #9fb3c3; }
+.login-pane-body .access-input.is-fixed { border-style: dashed; }
+.login-pane-body .eye-stage.verified .eye-stage-mark { border-color: var(--green, #56e3b1); color: var(--green, #56e3b1); }
+.login-pane-body input::-ms-reveal { display: none; }
+.first-run-rules { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: -3px 0 0; padding: 0; list-style: none; color: #9fb3c3; font-size: var(--fs-caption); }
+.first-run-rules li::before { content: "○"; margin-right: 6px; }
+.first-run-rules li.met { color: var(--green, #56e3b1); }
+.first-run-rules li.met::before { content: "✓"; }
 .login-headline { margin: 0 0 10px; font: 600 24px/1.15 var(--sans, Manrope, sans-serif); letter-spacing: -.01em; color: #eaf4fa; }
 .login-headline em { font-style: normal; color: #eaf4fa; border-bottom: 2px solid var(--cyan, #55d9ff); }
 

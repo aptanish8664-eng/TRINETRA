@@ -7,6 +7,7 @@ import gsap from 'gsap'
 import { Activity, ArrowLeft, ArrowRight, Download, Eye, EyeOff, Fingerprint, KeyRound, LockKeyhole, Search, ShieldAlert, ShieldCheck, UserRound, Wifi } from 'lucide-react'
 import { BrandMark } from './BrandMark'
 import { FirstRunSetup } from './FirstRunSetup'
+import { EyeStages } from './EyeStages'
 import { formatDateTime } from '../services/format'
 import type { AccountStatus, ApplicationRole, AuditLogEntry, ManagedUser, RegistrationApplication, ScenarioApprovalRequest, UserSession } from '../services/auth'
 import { api, ApiError } from '../services/api'
@@ -31,17 +32,6 @@ type AccessPortalProps = {
   onOpenQuickMission?: (scenarioId: string) => void
   /** The server ended the signed-in session (expiry or revocation): the sign-in page says so. */
   sessionEnded?: boolean
-}
-
-function EyeStages({ active = 0, failed = false }: { active?: number; failed?: boolean }) {
-  const stages = ['IDENTITY', 'VERIFICATION', 'AUTHORISATION']
-  return <ol className="eye-stages" aria-label="Authentication progress">
-    {stages.map((label, index) => <li className={`eye-stage ${failed && index === active ? 'failure' : index === active ? 'active' : 'inactive'}`} key={label}>
-      <span className="eye-stage-mark"><i>{['I', 'II', 'III'][index]}</i></span>
-      <span><b>EYE {['I', 'II', 'III'][index]}</b><small>{label}</small></span>
-      <span className="eye-stage-status">{failed && index === active ? 'CHECK DETAILS' : index === active ? 'IN PROGRESS' : 'AWAITING API'}</span>
-    </li>)}
-  </ol>
 }
 
 function SystemTerminal({ apiReady, streamConnected, hasActiveRun }: Pick<AccessPortalProps, 'apiReady' | 'streamConnected' | 'hasActiveRun'>) {

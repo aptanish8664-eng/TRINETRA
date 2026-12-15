@@ -1,3 +1,4 @@
+import { runWhileOnScreen } from './renderLoop'
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
@@ -7,7 +8,7 @@ type Props = { state: MissionState; frames: MissionState[]; selected: string | n
 
 export function ThreeEnvironment({ state, frames, selected, onSelect }: Props) {
   const host = useRef<HTMLDivElement>(null)
-  const sceneRef = useRef<{ scene: THREE.Scene; uavs: Map<string, THREE.Group>; controls: OrbitControls; camera: THREE.PerspectiveCamera; renderer: THREE.WebGLRenderer; frame: number } | null>(null)
+  const sceneRef = useRef<{ scene: THREE.Scene; uavs: Map<string, THREE.Group>; controls: OrbitControls; camera: THREE.PerspectiveCamera; renderer: THREE.WebGLRenderer } | null>(null)
   const selectRef = useRef(onSelect)
   selectRef.current = onSelect
 
@@ -51,11 +52,9 @@ export function ThreeEnvironment({ state, frames, selected, onSelect }: Props) {
     renderer.domElement.addEventListener('click', onClick)
     const onResize = () => { if (!element.clientWidth || !element.clientHeight) return; camera.aspect = element.clientWidth / element.clientHeight; camera.updateProjectionMatrix(); renderer.setSize(element.clientWidth, element.clientHeight) }
     const observer = new ResizeObserver(onResize); observer.observe(element)
-    let frame = 0
-    const animate = () => { frame = requestAnimationFrame(animate); controls.update(); renderer.render(scene, camera) }
-    animate()
-    sceneRef.current = { scene, uavs, controls, camera, renderer, frame }
-    return () => { cancelAnimationFrame(frame); observer.disconnect(); controls.dispose(); renderer.domElement.removeEventListener('click', onClick); renderer.dispose(); element.removeChild(renderer.domElement); sceneRef.current = null }
+    const stopLoop = runWhileOnScreen(element, () => { controls.update(); renderer.render(scene, camera) })
+    sceneRef.current = { scene, uavs, controls, camera, renderer }
+    return () => { stopLoop(); observer.disconnect(); controls.dispose(); renderer.domElement.removeEventListener('click', onClick); renderer.dispose(); element.removeChild(renderer.domElement); sceneRef.current = null }
   }, [])
 
   useEffect(() => {

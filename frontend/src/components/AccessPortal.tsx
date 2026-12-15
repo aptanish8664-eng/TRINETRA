@@ -6,9 +6,10 @@ import { motion } from 'framer-motion'
 import gsap from 'gsap'
 import { Activity, ArrowLeft, ArrowRight, Download, Eye, EyeOff, Fingerprint, KeyRound, LockKeyhole, Search, ShieldAlert, ShieldCheck, UserRound, Wifi } from 'lucide-react'
 import { BrandMark } from './BrandMark'
+import { FirstRunSetup } from './FirstRunSetup'
 import { formatDateTime } from '../services/format'
-import type { AccountStatus, ApplicationRole, AuditLogEntry, ManagedUser, RegistrationApplication, RegistrationStatus, ScenarioApprovalRequest, UserSession } from '../services/auth'
-import { api } from '../services/api'
+import type { AccountStatus, ApplicationRole, AuditLogEntry, ManagedUser, RegistrationApplication, ScenarioApprovalRequest, UserSession } from '../services/auth'
+import { api, ApiError } from '../services/api'
 import { SavedScenarios } from './SavedScenarios'
 import './access.css'
 
@@ -64,8 +65,17 @@ function SystemTerminal({ apiReady, streamConnected, hasActiveRun }: Pick<Access
   </section>
 }
 
-function LoginForm({ onPageChange, onAuthenticated, onOutcome, pane = false }: Pick<AccessPortalProps, 'onPageChange' | 'onAuthenticated'> & { onOutcome?: (outcome: 'success' | 'failed') => void; pane?: boolean }) {
+function LoginForm({ onPageChange, onAuthenticated, onOutcome, pane = false, onNeedsSetup }: Pick<AccessPortalProps, 'onPageChange' | 'onAuthenticated'> & { onOutcome?: (outcome: 'success' | 'failed') => void; pane?: boolean; onNeedsSetup?: (needed: boolean) => void }) {
   const { animate } = useVisuals()
+  // True only on a database with no account yet: the first-time setup panel replaces this form. If the check fails, the form stays.
+  const [needsSetup, setNeedsSetup] = useState(false)
+  useEffect(() => {
+    let current = true
+    Promise.resolve(api.setupStatus?.()).then(status => {
+      if (current && status?.needs_setup) { setNeedsSetup(true); onNeedsSetup?.(true) }
+    }).catch(() => {})
+    return () => { current = false }
+  }, [])
   const [identity, setIdentity] = useState({ username: '', password: '' })
   const [passwordVisible, setPasswordVisible] = useState(false)
   const [submitted, setSubmitted] = useState(false)
@@ -74,6 +84,8 @@ function LoginForm({ onPageChange, onAuthenticated, onOutcome, pane = false }: P
   // The server refused these exact credentials: the stage list says so until the user changes them (it used to keep saying "in progress").
   const [refusedFor, setRefusedFor] = useState<string | null>(null)
   const refused = refusedFor !== null && refusedFor === JSON.stringify(identity)
+  // The password was right but the account cannot sign in yet (waiting) or at all (rejected): said plainly, not as a mistake.
+  const [notice, setNotice] = useState<'pending' | 'rejected' | null>(null)
   const invalid = submitted && (!identity.username.trim() || !identity.password)
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -85,6 +97,7 @@ function LoginForm({ onPageChange, onAuthenticated, onOutcome, pane = false }: P
     }
     setBusy(true)
     setMessage('')
+    setNotice(null)
     try {
       const session = await api.login(identity)
       setIdentity({ username: '', password: '' })
@@ -92,13 +105,26 @@ function LoginForm({ onPageChange, onAuthenticated, onOutcome, pane = false }: P
       if (animate) await new Promise(resolve => window.setTimeout(resolve, 650))      // the drone flies up and away before the page changes
       onAuthenticated(session)
     } catch (cause) {
-      onOutcome?.('failed')
+      const code = cause instanceof ApiError ? cause.detail?.code : undefined
       setMessage(cause instanceof Error ? cause.message : 'Sign-in failed. Try again.')
-      setRefusedFor(JSON.stringify(identity))
+      if (code === 'account_pending' || code === 'account_rejected') {
+        setNotice(code === 'account_pending' ? 'pending' : 'rejected')
+        setRefusedFor(null)
+      } else {
+        onOutcome?.('failed')
+        setRefusedFor(JSON.stringify(identity))
+      }
     } finally {
       setBusy(false)
     }
   }
+
+  const finishSetup = async (session: UserSession) => {
+    onOutcome?.('success')
+    if (animate) await new Promise(resolve => window.setTimeout(resolve, 650))
+    onAuthenticated(session)
+  }
+  if (needsSetup) return <FirstRunSetup pane={pane} onCreated={finishSetup} onClosed={() => { setNeedsSetup(false); onNeedsSetup?.(false) }}/>
 
   return <div className={`access-form-wrap ${pane ? 'login-pane-body' : ''}`}>
     {pane && <div className="login-pane-brand"><BrandMark surface="dark" height={50}/></div>}
@@ -109,7 +135,7 @@ function LoginForm({ onPageChange, onAuthenticated, onOutcome, pane = false }: P
       <label className="access-field"><span>Username</span><span className={`access-input ${invalid && !identity.username.trim() ? 'invalid' : ''}`}><UserRound size={15}/><input autoComplete="username" value={identity.username} onChange={event => setIdentity({ ...identity, username: event.target.value })} aria-label="Username" placeholder="Enter your username"/></span></label>
       <label className="access-field"><span>Password</span><span className={`access-input ${invalid && !identity.password ? 'invalid' : ''}`}><LockKeyhole size={15}/><input type={passwordVisible ? 'text' : 'password'} autoComplete="current-password" value={identity.password} onChange={event => setIdentity({ ...identity, password: event.target.value })} aria-label="Password" placeholder="Enter password"/><button className="visibility-toggle" type="button" onClick={() => setPasswordVisible(value => !value)} aria-label={passwordVisible ? 'Hide password' : 'Show password'}>{passwordVisible ? <EyeOff size={15}/> : <Eye size={15}/>}</button></span></label>
       <button className="access-submit" type="submit" disabled={busy}>{busy ? 'SIGNING IN…' : <><KeyRound size={15}/> SIGN IN <ArrowRight size={15}/></>}</button>
-      <div className={`access-form-message ${refused || (message && submitted) ? 'is-error' : ''}`} role="status" aria-live="polite">{message || (pane ? '' : 'The backend verifies credentials and returns a revocable session.')}</div>
+      <div className={`access-form-message ${notice ? `is-notice is-${notice}` : refused || (message && submitted) ? 'is-error' : ''}`} role="status" aria-live="polite">{message || (pane ? '' : 'The backend verifies credentials and returns a revocable session.')}</div>
     </form>
     {!pane && <div className="access-form-links"><span>Need an account?</span><button type="button" onClick={() => onPageChange('register')}>REGISTER <ArrowRight size={13}/></button></div>}
   </div>
@@ -117,43 +143,15 @@ function LoginForm({ onPageChange, onAuthenticated, onOutcome, pane = false }: P
 
 function RegistrationForm({ onPageChange }: Pick<AccessPortalProps, 'onPageChange'>) {
   const [application, setApplication] = useState<Omit<RegistrationApplication, 'email'> & { email: string; confirmPassword: string }>({
-    full_name: '', username: '', email: '', password: '', confirmPassword: '',
-    requested_role: 'OPERATOR', justification: '',
+    full_name: '', username: '', email: '', password: '', confirmPassword: '', justification: '',
   })
   const [passwordVisible, setPasswordVisible] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
-  const [applicationId, setApplicationId] = useState('')
-  const [status, setStatus] = useState<RegistrationStatus | null>(null)
-  const [statusMessage, setStatusMessage] = useState('')
-  const [statusBusy, setStatusBusy] = useState(false)
-  const [copyMessage, setCopyMessage] = useState('')
+  const [sent, setSent] = useState(false)
   const passwordValid = application.password.length >= 12 && /[a-z]/.test(application.password) && /[A-Z]/.test(application.password) && /\d/.test(application.password)
   const emailValid = !application.email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(application.email)
-
-  const checkStatus = async (id: string) => {
-    if (!id.trim()) return
-    setStatusBusy(true)
-    try {
-      setStatus(await api.registrationStatus(id.trim()))
-      setStatusMessage('')
-    } catch (cause) {
-      setStatus(null)
-      setStatusMessage(cause instanceof Error ? cause.message : 'Could not retrieve request status.')
-    } finally {
-      setStatusBusy(false)
-    }
-  }
-
-  const copyApplicationId = async () => {
-    try {
-      await navigator.clipboard.writeText(applicationId)
-      setCopyMessage('ID copied. Save it to check your registration status later.')
-    } catch {
-      setCopyMessage('Copy is unavailable here. Select the ID above and copy it manually.')
-    }
-  }
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -166,22 +164,9 @@ function RegistrationForm({ onPageChange }: Pick<AccessPortalProps, 'onPageChang
     setMessage('')
     try {
       const { confirmPassword: _confirmation, ...applicationPayload } = application
-      const payload = {
-        ...applicationPayload,
-        email: applicationPayload.email.trim() || null,
-      }
-      const receipt = await api.register(payload)
-      setApplicationId(receipt.application_id)
-      setStatus({
-        application_id: receipt.application_id,
-        status: receipt.status,
-        rejection_message: null,
-        assigned_role: null,
-      })
-      setStatusMessage('')
-      setCopyMessage('')
+      await api.register({ ...applicationPayload, email: applicationPayload.email.trim() || null })
       setApplication(current => ({ ...current, password: '', confirmPassword: '' }))
-      setMessage('Registration received. Your application ID below is for checking status; the General approval queue lists your submitted full name. Access remains blocked until approval.')
+      setSent(true)
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : 'Registration failed. Please try again.')
     } finally {
@@ -192,6 +177,12 @@ function RegistrationForm({ onPageChange }: Pick<AccessPortalProps, 'onPageChang
   return <div className="access-registration-layout">
     <div className="access-form-wrap">
       <div className="access-form-heading"><span className="eyebrow">USER ACCESS / 02</span><h1>Request<br/><em>an account.</em></h1><p>Every registration remains pending until General review.</p></div>
+      {sent ? <section className="registration-sent" role="status">
+        <ShieldCheck size={22} aria-hidden="true"/>
+        <b>Your request has been sent.</b>
+        <p>A General will review it. You can sign in once a General approves it.</p>
+        <button className="access-submit" type="button" onClick={() => onPageChange('login')}>GO TO SIGN IN <ArrowRight size={15}/></button>
+      </section> : <>
       <EyeStages active={1} failed={submitted && (!application.full_name.trim() || !application.username.trim())}/>
       <form className="access-form registration-form" onSubmit={submit} noValidate>
         <label className="access-field"><span>Full name</span><span className={`access-input ${submitted && !application.full_name.trim() ? 'invalid' : ''}`}><UserRound size={15}/><input autoComplete="name" value={application.full_name} onChange={event => setApplication({ ...application, full_name: event.target.value })} aria-label="Full name" placeholder="Your full name"/></span></label>
@@ -199,27 +190,15 @@ function RegistrationForm({ onPageChange }: Pick<AccessPortalProps, 'onPageChang
         <label className="access-field"><span>Email address (optional)</span><span className={`access-input ${submitted && !emailValid ? 'invalid' : ''}`}><Activity size={15}/><input type="email" autoComplete="email" value={application.email} onChange={event => setApplication({ ...application, email: event.target.value })} aria-label="Email address" placeholder="name@organization.org"/></span></label>
         <label className="access-field"><span>Password</span><span className={`access-input ${submitted && !passwordValid ? 'invalid' : ''}`}><LockKeyhole size={15}/><input type={passwordVisible ? 'text' : 'password'} autoComplete="new-password" value={application.password} onChange={event => setApplication({ ...application, password: event.target.value })} aria-label="Password" placeholder="Create a password"/><button className="visibility-toggle" type="button" onClick={() => setPasswordVisible(value => !value)} aria-label={passwordVisible ? 'Hide password' : 'Show password'}>{passwordVisible ? <EyeOff size={15}/> : <Eye size={15}/>}</button></span></label>
         <label className="access-field"><span>Confirm password</span><span className={`access-input ${submitted && application.password !== application.confirmPassword ? 'invalid' : ''}`}><LockKeyhole size={15}/><input type={passwordVisible ? 'text' : 'password'} autoComplete="new-password" value={application.confirmPassword} onChange={event => setApplication({ ...application, confirmPassword: event.target.value })} aria-label="Confirm password" placeholder="Re-enter password"/></span></label>
-        <label className="access-field"><span>Requested role</span><span className="access-input"><UserRound size={15}/><select value={application.requested_role} onChange={event => setApplication({ ...application, requested_role: event.target.value as ApplicationRole })}><option value="OPERATOR">OPERATOR</option><option value="GENERAL">GENERAL</option></select></span></label>
         <label className="access-field registration-justification"><span>Justification (optional)</span><span className="access-input"><Activity size={15}/><textarea maxLength={1000} value={application.justification} onChange={event => setApplication({ ...application, justification: event.target.value })} aria-label="Registration justification" placeholder="Share why you are requesting access."/></span></label>
         <div className="password-rules" aria-label="Password requirements"><b>Password requirements</b><span className={application.password.length >= 12 ? 'met' : ''}>12 characters minimum</span><span className={/[a-z]/.test(application.password) ? 'met' : ''}>One lowercase and one uppercase letter</span><span className={/\d/.test(application.password) ? 'met' : ''}>One number</span><span className={application.password && application.password === application.confirmPassword ? 'met' : ''}>Confirmation matches</span></div>
         <button className="access-submit" type="submit" disabled={busy}>{busy ? 'SUBMITTING…' : <><ShieldCheck size={15}/> SUBMIT REGISTRATION <ArrowRight size={15}/></>}</button>
-        <div className="access-form-message" role="status" aria-live="polite">{message || 'Requested role is not active until a General assigns the final role and approves your account.'}</div>
+        <div className="access-form-message" role="status" aria-live="polite">{message || 'Your account stays inactive until a General approves it.'}</div>
       </form>
-      <section className="application-status panel">
-        <b>Check registration status</b>
-        {status && <div className="application-id-receipt" role="status">
-          <span>YOUR REGISTRATION ID</span>
-          <code>{applicationId}</code>
-          <button className="button-secondary" type="button" onClick={() => void copyApplicationId()}>COPY ID</button>
-        </div>}
-        <div className="application-status-controls"><input aria-label="Application ID" value={applicationId} onChange={event => { setApplicationId(event.target.value); setStatus(null); setStatusMessage(''); setCopyMessage('') }} placeholder="Paste your registration ID"/><button className="button-secondary" disabled={statusBusy || !applicationId.trim()} onClick={() => void checkStatus(applicationId)}>{statusBusy ? 'CHECKING…' : 'CHECK'}</button></div>
-        {status && <p role="status">STATUS: <strong>{status.status}</strong>{status.assigned_role && <span> · ROLE: {status.assigned_role}</span>}{status.rejection_message && <span> — {status.rejection_message}</span>}</p>}
-        {statusMessage && <p className="application-status-error" role="alert">{statusMessage}</p>}
-        {copyMessage && <p role="status">{copyMessage}</p>}
-      </section>
+      </>}
       <div className="access-form-links"><span>Already registered?</span><button type="button" onClick={() => onPageChange('login')}>RETURN TO SIGN IN <ArrowRight size={13}/></button></div>
     </div>
-    <aside className="registration-note"><span className="eyebrow">APPLICATION PROCESS</span><h2>Access is never self-assigned.</h2><p>Your request enters a General's review queue. Only approved, active users may access protected modules.</p><div className="pending-stamp"><b>GENERAL REVIEW REQUIRED</b><span>NO ACCESS UNTIL APPROVED</span><small>The requested role is a preference only; the General assigns the effective role.</small></div><div className="clearance-list"><div><span>ROLE 01</span><b>GENERAL</b></div><div><span>ROLE 02</span><b>OPERATOR</b></div></div></aside>
+    <aside className="registration-note"><span className="eyebrow">APPLICATION PROCESS</span><h2>Access is never self-assigned.</h2><p>Your request enters a General's review queue. Only approved, active users may access protected modules.</p><div className="pending-stamp"><b>GENERAL REVIEW REQUIRED</b><span>NO ACCESS UNTIL APPROVED</span><small>The General who approves your request also assigns your role.</small></div></aside>
   </div>
 }
 
@@ -278,16 +257,19 @@ function GeneralConsole({ session, onPageChange, onOpenScenario, onOpenQuick }: 
   useEffect(() => { void refresh() }, [statusFilter, offset])
 
   // Rejecting, changing a role and (de)activating are confirmed in the page, never with a native browser dialog.
-  const [userAction, setUserAction] = useState<{ id: string; kind: 'reject' | 'role' | 'activate' | 'deactivate'; role?: ApplicationRole; note: string } | null>(null)
+  const [userAction, setUserAction] = useState<{ id: string; kind: 'approve' | 'reject' | 'role' | 'activate' | 'deactivate'; role?: ApplicationRole; note: string } | null>(null)
   const userActionPanel = (user: ManagedUser) => {
     if (userAction?.id !== user.id) return null
+    const powers = userAction.role === 'GENERAL' ? ' A General can approve accounts, assign roles, delete scenarios and see every user\'s missions.' : ''
     const text = userAction.kind === 'reject' ? `Reject the registration of ${user.username}?`
-      : userAction.kind === 'role' ? `Change ${user.username}'s role to ${userAction.role}? Their active sessions will be revoked.`
+      : userAction.kind === 'approve' ? `Approve ${user.username} as GENERAL?${powers}`
+      : userAction.kind === 'role' ? `Change ${user.username}'s role to ${userAction.role}? Their active sessions will be revoked.${powers}`
         : `${userAction.kind === 'deactivate' ? 'Deactivate' : 'Activate'} ${user.username}?`
     const confirm = () => {
       const action = userAction
       setUserAction(null)
       if (action.kind === 'reject') void decideRegistration(user, 'reject', action.note.trim())
+      else if (action.kind === 'approve') void decideRegistration(user, 'approve')
       else if (action.kind === 'role') void saveRole(user, action.role)
       else void toggleActive(user)
     }
@@ -305,7 +287,7 @@ function GeneralConsole({ session, onPageChange, onOpenScenario, onOpenQuick }: 
       await api.decideRegistration(
         user.id,
         decision,
-        decision === 'approve' ? selectedRoles[user.id] ?? user.requested_role ?? 'OPERATOR' : undefined,
+        decision === 'approve' ? selectedRoles[user.id] ?? 'OPERATOR' : undefined,
         rejection || undefined,
       )
       await refresh()
@@ -401,8 +383,8 @@ function GeneralConsole({ session, onPageChange, onOpenScenario, onOpenQuick }: 
       {!users.length ? <div className="admin-empty"><ShieldCheck size={22}/><b>No users in this view</b><span>Change the status filter or refresh the list.</span></div> : <div className="admin-accounts">{users.map(user => <article className="admin-account-row" key={user.id}>
         <div className="admin-account-identity"><b>{user.full_name}</b><span>{user.username}{user.email ? ` · ${user.email}` : ''}</span><small>{user.account_status}{user.role ? ` · ${user.role}` : ''}</small>{user.registration_note && <small>{user.registration_note}</small>}</div>
         {user.account_status === 'PENDING' && <div className="admin-action-buttons">
-          <label>ASSIGN ROLE<select value={selectedRoles[user.id] ?? user.requested_role ?? 'OPERATOR'} disabled={busy} onChange={event => setSelectedRoles(previous => ({ ...previous, [user.id]: event.target.value as ApplicationRole }))}><option value="GENERAL">GENERAL</option><option value="OPERATOR">OPERATOR</option></select></label>
-          <button className="button-secondary" disabled={busy} onClick={() => void decideRegistration(user, 'approve')}>APPROVE</button><button className="button-secondary" disabled={busy} onClick={() => void decideRegistration(user, 'hold')}>HOLD</button><button className="button-secondary" disabled={busy} onClick={() => setUserAction({ id: user.id, kind: 'reject', note: '' })}>REJECT</button>
+          <label>ASSIGN ROLE<select value={selectedRoles[user.id] ?? 'OPERATOR'} disabled={busy} onChange={event => { setSelectedRoles(previous => ({ ...previous, [user.id]: event.target.value as ApplicationRole })); if (userAction?.id === user.id) setUserAction(null) }}><option value="OPERATOR">OPERATOR</option><option value="GENERAL">GENERAL</option></select></label>
+          <button className="button-secondary" disabled={busy} onClick={() => { if ((selectedRoles[user.id] ?? 'OPERATOR') === 'GENERAL') setUserAction({ id: user.id, kind: 'approve', role: 'GENERAL', note: '' }); else void decideRegistration(user, 'approve') }}>APPROVE</button><button className="button-secondary" disabled={busy} onClick={() => void decideRegistration(user, 'hold')}>HOLD</button><button className="button-secondary" disabled={busy} onClick={() => setUserAction({ id: user.id, kind: 'reject', note: '' })}>REJECT</button>
         </div>}
         {user.account_status === 'ON_HOLD' && <button className="button-secondary" disabled={busy} onClick={() => void decideRegistration(user, 'resume')}>RETURN TO PENDING</button>}
         {user.account_status === 'APPROVED' && <div className="admin-action-buttons">
@@ -478,6 +460,7 @@ export function AccessPortal({ page, onPageChange, onExit, onAuthenticated, user
     const timer = window.setTimeout(() => setShaking(false), 600)
     return () => window.clearTimeout(timer)
   }, [outcome])
+  const [setupNeeded, setSetupNeeded] = useState(false)
   const isGeneralPage = page === 'general'
   const mode = page === 'register' ? 'register' : page === 'general' ? 'general' : 'login'
   return <main className={`access-portal-page ${isGeneralPage ? 'admin-console-only' : ''} ${page === 'login' ? 'is-login' : ''} ${outcome?.kind === 'success' ? 'leaving' : ''}`} ref={rootRef}>
@@ -487,12 +470,12 @@ export function AccessPortal({ page, onPageChange, onExit, onAuthenticated, user
     <div className={`access-layout ${isGeneralPage ? 'admin-access-layout' : ''}`}>
       <motion.section className={`access-card ${isGeneralPage ? 'wide' : ''} access-reveal ${shaking ? 'shake-card' : ''}`} initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: .5 }}>
         {!isGeneralPage && page !== 'login' && <div className="access-route-tabs" aria-label="User access routes"><button className={mode === 'login' ? 'active' : ''} onClick={() => onPageChange('login')}>SIGN IN</button><button className={mode === 'register' ? 'active' : ''} onClick={() => onPageChange('register')}>REGISTER</button></div>}
-        {page === 'login' && <LoginForm pane onPageChange={onPageChange} onAuthenticated={onAuthenticated} onOutcome={kind => setOutcome({ kind, at: Date.now() })}/>}
+        {page === 'login' && <LoginForm pane onNeedsSetup={setSetupNeeded} onPageChange={onPageChange} onAuthenticated={onAuthenticated} onOutcome={kind => setOutcome({ kind, at: Date.now() })}/>}
         {page === 'register' && <RegistrationForm onPageChange={onPageChange}/>}
         {page === 'general' && userSession && <GeneralConsole session={userSession} onPageChange={onPageChange} onOpenScenario={onOpenScenario} onOpenQuick={onOpenQuickMission}/>}
         {page === 'general' && !userSession && <div className="access-form-wrap"><div className="access-form-heading"><span className="eyebrow">GENERAL CONTROL CENTRE</span><h1>General<br/><em>sign in.</em></h1><p>Sign in with a provisioned General account to manage users and scenario reviews.</p></div><LoginForm onPageChange={onPageChange} onAuthenticated={onAuthenticated}/></div>}
       </motion.section>
-      {page === 'login' && <p className="login-aside">Need an account? <button type="button" onClick={() => onPageChange('register')}>REGISTER <ArrowRight size={13}/></button></p>}
+      {page === 'login' && !setupNeeded && <p className="login-aside">Need an account? <button type="button" onClick={() => onPageChange('register')}>REGISTER <ArrowRight size={13}/></button></p>}
     </div>
     {!isGeneralPage && <details className="access-diagnostics"><summary>System diagnostics (read only)</summary><SystemTerminal apiReady={apiReady} streamConnected={streamConnected} hasActiveRun={hasActiveRun}/></details>}
     {!isGeneralPage && <footer className="access-footer"><span>TRINETRA / SOFTWARE-ONLY RESEARCH DEMONSTRATOR</span><span className="footage-credit">BACKGROUND FOOTAGE: “MOUNTAIN LANDSCAPE WITH SNOW”, FREE HD VIDEOS · docs/MEDIA_CREDITS.md</span><span>LOCAL ENVIRONMENT · NO OPERATIONAL FLIGHT CONTROL</span></footer>}

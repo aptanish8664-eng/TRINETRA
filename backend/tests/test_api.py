@@ -515,7 +515,6 @@ def test_authentication_mutations_reject_untrusted_origins(general_client):
             "full_name": "Untrusted Origin",
             "username": f"origin-{uuid.uuid4().hex[:8]}",
             "password": GENERAL_PASSWORD,
-            "requested_role": "OPERATOR",
         },
         headers=untrusted,
     )
@@ -555,26 +554,24 @@ def test_registration_hold_approval_and_role_assignment(general_client):
         "username": username,
         "email": None,
         "password": OPERATOR_PASSWORD,
-        "requested_role": "OPERATOR",
         "justification": "Needs operator access.",
     })
     assert registration.status_code == 201
-    user_id = registration.json()["application_id"]
-    assert registration.json()["status"] == "PENDING"
+    assert registration.json() == {"status": "PENDING"}                      # no registration ID is handed out
     pending_users = general.get("/api/general/users?status=PENDING")
     assert pending_users.status_code == 200
-    registered_user = next(item for item in pending_users.json()["users"] if item["id"] == user_id)
-    assert registered_user["full_name"] == "Pending User"
-    assert registered_user["username"] == username
-    assert applicant.post("/api/auth/login", json={
-        "username": username, "password": OPERATOR_PASSWORD,
-    }).status_code == 401
-    assert applicant.get(f"/api/auth/registration/{user_id}").json()["status"] == "PENDING"
+    registered_user = next(item for item in pending_users.json()["users"] if item["username"] == username)
+    user_id = registered_user["id"]
+    assert registered_user["full_name"] == "Pending User" and registered_user["role"] is None and "requested_role" not in registered_user
+    credentials = {"username": username, "password": OPERATOR_PASSWORD}
+    waiting = applicant.post("/api/auth/login", json=credentials)
+    assert waiting.status_code == 403 and waiting.json()["detail"]["code"] == "account_pending"
+    assert "waiting for approval" in waiting.json()["detail"]["message"]
 
     assert general.post(
         f"/api/general/users/{user_id}/decision", json={"decision": "hold"},
     ).status_code == 200
-    assert applicant.get(f"/api/auth/registration/{user_id}").json()["status"] == "ON_HOLD"
+    assert applicant.post("/api/auth/login", json=credentials).json()["detail"]["code"] == "account_pending"      # on hold is still waiting
     assert general.post(
         f"/api/general/users/{user_id}/decision", json={"decision": "resume"},
     ).status_code == 200
@@ -586,16 +583,13 @@ def test_registration_hold_approval_and_role_assignment(general_client):
     approval_event = general.get(f"/api/general/audit?event_type=registration_approved&limit=1").json()
     assert approval_event["events"][0]["actor_role"] == "GENERAL"
 
-    login = applicant.post("/api/auth/login", json={
-        "username": username, "password": OPERATOR_PASSWORD,
-    })
+    login = applicant.post("/api/auth/login", json=credentials)
     assert login.status_code == 200
     assert login.json()["user"]["role"] == "OPERATOR"
     assert login.json()["user"]["account_status"] == "APPROVED"
     assert set(login.json()["permissions"]) == {permission.value for permission in permissions_for("OPERATOR")}
     assert "clearance" not in login.json()
     assert applicant.get("/api/general/users").status_code == 403
-    assert applicant.get(f"/api/auth/registration/{user_id}").json()["status"] == "APPROVED"
     assert "password_hash" not in general.get("/api/general/users").text
 
     rejected_username = f"rejected-{uuid.uuid4().hex[:8]}"
@@ -605,22 +599,17 @@ def test_registration_hold_approval_and_role_assignment(general_client):
         "username": rejected_username,
         "email": None,
         "password": OPERATOR_PASSWORD,
-        "requested_role": "OPERATOR",
         "justification": "Controlled rejection workflow test.",
     })
     assert rejected_registration.status_code == 201
-    rejected_id = rejected_registration.json()["application_id"]
     rejected_users = general.get("/api/general/users?status=PENDING").json()["users"]
-    assert any(item["id"] == rejected_id for item in rejected_users)
+    rejected_id = next(item["id"] for item in rejected_users if item["username"] == rejected_username)
     assert general.post(
         f"/api/general/users/{rejected_id}/decision",
         json={"decision": "reject"},
     ).status_code == 200
-    assert rejected_applicant.post("/api/auth/login", json={
-        "username": rejected_username,
-        "password": OPERATOR_PASSWORD,
-    }).status_code == 401
-    assert rejected_applicant.get(f"/api/auth/registration/{rejected_id}").json()["status"] == "REJECTED"
+    refused = rejected_applicant.post("/api/auth/login", json={"username": rejected_username, "password": OPERATOR_PASSWORD})
+    assert refused.status_code == 403 and refused.json()["detail"]["code"] == "account_rejected"
     rejected_event = general.get(
         f"/api/general/audit?event_type=registration_rejected&limit=1"
     ).json()["events"][0]

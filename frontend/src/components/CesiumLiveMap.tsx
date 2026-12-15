@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Px4TelemetryVehicle } from '../types'
 import type { RuntimeRoute } from '../services/api'
+import { countUntil, type MapMarker, type RecordedPath } from './replayMapModel'
 import type { Cartesian3, Entity, Viewer } from 'cesium'
 import 'cesium/Build/Cesium/Widgets/widgets.css'
 import { THRESHOLDS, circleRing, isTelemetryStale, type MissionOverlay } from './missionControlModel'
@@ -33,6 +34,17 @@ type Props = {
   runtimeRoutes?: RuntimeRoute[]
   /** An open reallocation PROPOSAL (nothing has been sent): drawn dotted purple and labelled "not approved". */
   proposalRoutes?: RuntimeRoute[]
+  /** REPLAY: recorded flown paths, drawn up to `until` (ms). Live Mission Control does not pass these. */
+  recorded?: RecordedPath[]
+  until?: number
+  /** REPLAY: what happened where (level changes, operator actions, attacks). */
+  markers?: MapMarker[]
+  /** Colour of an aircraft's dot, overriding the link colour, and a word added to its label (its threat level in a replay). */
+  tones?: Record<string, { color: string; word: string }>
+  /** Draw each position exactly where it is given: no movement between or past samples (a replay is scrubbed, not live). */
+  exactPositions?: boolean
+  /** Shown instead of the live "waiting for telemetry" line when there is no position to draw. */
+  emptyNotice?: string
 }
 
 const UAV_ICON = `data:image/svg+xml;charset=UTF-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path fill="#a7e8ff" stroke="#07111d" stroke-width="3" d="M32 4 39 27 58 35 57 42 38 38 35 59 29 59 26 38 7 42 6 35 25 27z"/><circle cx="32" cy="32" r="5" fill="#55d9ff" stroke="#07111d" stroke-width="2"/></svg>')}`
@@ -42,6 +54,8 @@ const OVERLAY_PREFIX = 'mc:'
 const RUNTIME_PREFIX = 'mcrt:'
 export const RUNTIME_ROUTE_COLOR = '#ffd166'
 const PROPOSAL_PREFIX = 'mcpr:'
+const RECORDED_PREFIX = 'mcrec:'
+const MARKER_PREFIX = 'mcmk:'
 export const PROPOSAL_ROUTE_COLOR = '#c084fc'
 
 /** The map label of a runtime route: it says plainly that this is not the approved plan's route. */
@@ -95,7 +109,12 @@ export function proposalRouteLabel(route: RuntimeRoute): string {
 
 export function CesiumLiveMap({
   vehicles, selected, onSelect, overlay, layers = DEFAULT_LAYERS, basemap = DEFAULT_BASEMAP, followId = null, onFollowInterrupted, roles, reported, fitSignal = 0, runtimeRoutes, proposalRoutes,
+  recorded, until = 0, markers, tones, exactPositions = false, emptyNotice,
 }: Props) {
+  const untilRef = useRef(until)
+  untilRef.current = until
+  const recordedRef = useRef(recorded)
+  recordedRef.current = recorded
   const hostRef = useRef<HTMLDivElement>(null)
   const viewerRef = useRef<Viewer | null>(null)
   const lastFocusedVehicleIdRef = useRef<string | null>(null)
@@ -200,8 +219,10 @@ export function CesiumLiveMap({
       disposeGuard?.()
       disposeLoss?.()
       clickHandler?.destroy()
+      delete (window as unknown as { __trinetraMap?: unknown }).__trinetraMap        // the hook holds the viewer: drop it so the map can be freed
       if (viewer && !viewer.isDestroyed()) viewer.destroy()
       viewerRef.current = null
+      motionRef.current.clear()
       setViewerReady(false)
     }
   }, [attempt])
@@ -248,14 +269,15 @@ export function CesiumLiveMap({
         const heading = vehicle.attitude?.yaw_rad ?? (position.heading_deg ?? 0) * Math.PI / 180
         const stale = isTelemetryStale(vehicle)
         const tint = Cesium.Color.WHITE.withAlpha(stale ? 0.4 : 1)
-        const dot = stale ? Cesium.Color.fromCssColorString('#91a4b9').withAlpha(0.6)
+        const tone = tones?.[vehicle.id]
+        const dot = tone ? Cesium.Color.fromCssColorString(tone.color) : stale ? Cesium.Color.fromCssColorString('#91a4b9').withAlpha(0.6)
           : vehicle.status === 'connected' ? Cesium.Color.fromCssColorString('#56e3b1') : Cesium.Color.fromCssColorString('#f5b94c')
         const emphasised = followRef.current === vehicle.id || selected === vehicle.id
         const size = followRef.current === vehicle.id ? 46 : selected === vehicle.id ? 40 : 34
         const id = vehicle.id
         const now = performance.now()
         const motion = motionRef.current.get(id)
-        if (!motion) motionRef.current.set(id, { p0: point, t0: now, p1: point, t1: now })
+        if (!motion || exactPositions) motionRef.current.set(id, { p0: point, t0: now, p1: point, t1: now })
         else if (Cesium.Cartesian3.distance(motion.p1, point) > 0.02) motionRef.current.set(id, { p0: motion.p1, t0: motion.t1, p1: point, t1: now })
         let entity = viewer.entities.getById(id)
         if (!entity) {
@@ -340,7 +362,8 @@ export function CesiumLiveMap({
           if (!entity?.label) continue
           const rank = placed.filter(other => other.id < item.id && near(item, other)).length          // close aircraft (a decoy beside its primary) are stacked, not piled
           const full = followRef.current === item.id || selected === item.id || hoveredRef.current === item.id
-          entity.label.text = new Cesium.ConstantProperty(full ? vehicleLabel(item) : shortLabel(item, rolesRef.current?.[item.id]))
+          const word = tones?.[item.id]?.word
+          entity.label.text = new Cesium.ConstantProperty(`${full ? vehicleLabel(item) : shortLabel(item, rolesRef.current?.[item.id])}${word ? ` · ${word}` : ''}`)
           entity.label.font = new Cesium.ConstantProperty(full ? 'bold 13px sans-serif' : '12px sans-serif')
           entity.label.pixelOffset = new Cesium.ConstantProperty(new Cesium.Cartesian2(rank % 2 ? 22 : -22 * (rank > 0 ? 1 : 0), -26 - 15 * Math.floor((rank + 1) / 2)))
           entity.label.show = new Cesium.ConstantProperty(layers.labels || followRef.current === item.id)
@@ -352,7 +375,7 @@ export function CesiumLiveMap({
         void viewer.flyTo(focusTarget, { duration: 0.8 })
       }
     }).catch(() => setMapError('Cesium could not update the live vehicle layer.'))
-  }, [vehicles, selected, viewerReady, layers.labels, layers.trails, followId, roles])
+  }, [vehicles, selected, viewerReady, layers.labels, layers.trails, followId, roles, tones, exactPositions])
 
   // "Reported GPS": only while an attack is on. The true marker stays where the aircraft really is; this hollow red one shows what the monitor's GPS copy says.
   const reportedKey = (reported ?? []).map(item => item.aircraft_id).join(',')
@@ -502,7 +525,7 @@ export function CesiumLiveMap({
           viewer.entities.add({
             id: `${OVERLAY_PREFIX}${route.uavId}:home`, position: cart(route.home),
             point: { pixelSize: 10, color: color(route.color), outlineColor: color('#07111d'), outlineWidth: 2, disableDepthTestDistance: Number.POSITIVE_INFINITY },
-            label: { text: `HOME ${route.uavId}`, font: '11px sans-serif', fillColor: color('#e8f7ff'), outlineColor: color('#06101b'), outlineWidth: 3, style: Cesium.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cesium.Cartesian2(0, 16), show: layers.labels },
+            label: { text: `HOME ${route.uavId}`, font: '13px sans-serif', fillColor: color('#e8f7ff'), outlineColor: color('#06101b'), outlineWidth: 3, style: Cesium.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cesium.Cartesian2(0, 16), show: layers.labels },
           })
         }
         const labelled = route.waypoints.length <= 60
@@ -511,14 +534,14 @@ export function CesiumLiveMap({
           viewer.entities.add({
             id: `${OVERLAY_PREFIX}${route.uavId}:wp:${waypoint.seq}`, position: cart(waypoint, waypoint.altitude_m),
             point: { pixelSize: 6, color: color(route.color), outlineColor: color('#07111d'), outlineWidth: 1 },
-            label: { text: String(waypoint.seq), font: '10px sans-serif', fillColor: color('#e8f7ff'), outlineColor: color('#06101b'), outlineWidth: 2, style: Cesium.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cesium.Cartesian2(0, -12), show: layers.labels && labelled, distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 20000) },
+            label: { text: String(waypoint.seq), font: '12px sans-serif', fillColor: color('#e8f7ff'), outlineColor: color('#06101b'), outlineWidth: 2, style: Cesium.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cesium.Cartesian2(0, -12), show: layers.labels && labelled, distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 20000) },
           })
         }
         for (const drop of route.dropPoints) {
           viewer.entities.add({
             id: `${OVERLAY_PREFIX}${route.uavId}:drop:${drop.seq}`, position: cart(drop, route.waypoints.find(item => item.seq === drop.seq)?.altitude_m ?? 0),
             point: { pixelSize: 11, color: color('#f5b94c'), outlineColor: color('#07111d'), outlineWidth: 2, disableDepthTestDistance: Number.POSITIVE_INFINITY },
-            label: { text: `DROP POINT ${route.uavId} (simulated)`, font: '11px sans-serif', fillColor: color('#f5b94c'), outlineColor: color('#06101b'), outlineWidth: 3, style: Cesium.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cesium.Cartesian2(0, -18), show: layers.labels },
+            label: { text: `DROP POINT ${route.uavId} (simulated)`, font: '13px sans-serif', fillColor: color('#f5b94c'), outlineColor: color('#06101b'), outlineWidth: 3, style: Cesium.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cesium.Cartesian2(0, -18), show: layers.labels },
           })
         }
       }
@@ -580,6 +603,66 @@ export function CesiumLiveMap({
     }).catch(() => setMapError('Cesium could not draw the proposal layer.'))
   }, [proposalKey, viewerReady])
 
+  // REPLAY: the recorded paths. One entity per unbroken segment, built once per flight; only the number of points shown changes as time moves.
+  useEffect(() => {
+    const viewer = viewerRef.current
+    const Cesium = cesiumRef.current
+    if (!viewerReady || !viewer || viewer.isDestroyed() || !Cesium || !recorded?.length) return
+    const added: string[] = []
+    for (const path of recorded) {
+      path.segments.forEach((segment, index) => {
+        const points = segment.map(p => Cesium.Cartesian3.fromDegrees(p.longitude, p.latitude, p.altitude_m))
+        let shownCount = -1, shown: Cartesian3[] = []
+        const positions = () => {
+          const count = countUntil(segment, untilRef.current)
+          if (count !== shownCount) { shownCount = count; shown = count > 1 ? points.slice(0, count) : [] }
+          return shown
+        }
+        const id = `${RECORDED_PREFIX}${path.id}:${index}`
+        // ArcType.NONE: recorded points are metres apart, and curving 2000 of them onto the globe again on every clock tick is what made a long flight heavy.
+        viewer.entities.add({ id, polyline: { positions: new Cesium.CallbackProperty(positions, false), width: 3, arcType: Cesium.ArcType.NONE, material: Cesium.Color.fromCssColorString(path.color) } })
+        added.push(id)
+      })
+    }
+    viewer.scene.requestRender?.()
+    return () => { if (!viewer.isDestroyed()) for (const id of added) viewer.entities.removeById(id) }
+  }, [recorded, viewerReady])
+
+  useEffect(() => {
+    const viewer = viewerRef.current
+    if (viewerReady && viewer && !viewer.isDestroyed()) viewer.scene.requestRender?.()
+  }, [until, viewerReady])
+
+  // REPLAY: event markers, rebuilt only when the set of markers changes (not on every step of the timeline).
+  const markerKey = JSON.stringify(markers ?? [])
+  const drawnMarkersRef = useRef<{ viewer: unknown; drawn: Map<string, string> }>({ viewer: null, drawn: new Map() })
+  useEffect(() => {
+    const viewer = viewerRef.current
+    const Cesium = cesiumRef.current
+    if (!viewerReady || !viewer || viewer.isDestroyed() || !Cesium) return
+    if (drawnMarkersRef.current.viewer !== viewer) drawnMarkersRef.current = { viewer, drawn: new Map() }
+    const drawn = drawnMarkersRef.current.drawn
+    const wanted = new Map((JSON.parse(markerKey) as MapMarker[]).map(marker => [`${MARKER_PREFIX}${marker.id}`, marker]))
+    let changed = false
+    for (const [id, signature] of drawn) {
+      const next = wanted.get(id)
+      if (!next || JSON.stringify([next, layers.labels]) !== signature) { viewer.entities.removeById(id); drawn.delete(id); changed = true }
+    }
+    for (const [id, marker] of wanted) {
+      if (drawn.has(id)) continue
+      const color = Cesium.Color.fromCssColorString(marker.color)
+      viewer.entities.add({
+        id, position: Cesium.Cartesian3.fromDegrees(marker.longitude, marker.latitude, marker.altitude_m),
+        point: { pixelSize: 13, color, outlineColor: Cesium.Color.fromCssColorString('#06101b'), outlineWidth: 3, disableDepthTestDistance: Number.POSITIVE_INFINITY },
+        label: { text: marker.label, font: '13px sans-serif', fillColor: color, outlineColor: Cesium.Color.fromCssColorString('#06101b'), outlineWidth: 4, style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+          pixelOffset: new Cesium.Cartesian2(0, 18), disableDepthTestDistance: Number.POSITIVE_INFINITY, show: layers.labels && !marker.quiet, distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 30000) },
+      })
+      drawn.set(id, JSON.stringify([marker, layers.labels]))
+      changed = true
+    }
+    if (changed) viewer.scene.requestRender?.()
+  }, [markerKey, layers.labels, viewerReady])
+
   // Fit to mission: runs only when the toolbar button increments `fitSignal`.
   useEffect(() => {
     const viewer = viewerRef.current
@@ -597,6 +680,7 @@ export function CesiumLiveMap({
         }
       }
       for (const vehicle of vehiclesRef.current) if (validPosition(vehicle) && vehicle.position) points.push(vehicle.position)
+      for (const path of recordedRef.current ?? []) for (const segment of path.segments) points.push(...segment)
       if (!points.length) return
       const pad = 0.002
       const west = Math.min(...points.map(item => item.longitude)) - pad
@@ -613,7 +697,7 @@ export function CesiumLiveMap({
     {mapError && <div className="cesium-map-error" role="alert">{mapError} <button type="button" className="button-secondary" onClick={() => setAttempt(value => value + 1)}>RETRY</button></div>}
     {mapNotice && !mapError && <div className="cesium-map-notice" role="status">{mapNotice}</div>}
     {renderNotice && !mapError && <div className="cesium-map-notice render" role="status">{renderNotice}</div>}
-    {!mapError && !vehicles.some(validPosition) && <div className="cesium-map-waiting" role="status">Waiting for valid PX4 position telemetry</div>}
+    {!mapError && !vehicles.some(validPosition) && <div className="cesium-map-waiting" role="status">{emptyNotice ?? 'Waiting for valid PX4 position telemetry'}</div>}
     <div className="cesium-map-scale">WGS84 · ellipsoid view · height shown relative to home</div>
   </div>
 }

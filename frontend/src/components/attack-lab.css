@@ -78,3 +78,6 @@
 .attack-run.armed { color: var(--amber); }
 .attack-run.running { color: #ff7b80; }
 .attack-run.completed { color: #7fdcb0; }
+/* titles and facts wrap instead of being cut off; small print never drops below the caption size */
+.attack-exp-card>b,.attack-exp-card dd{white-space:normal;overflow:visible;overflow-wrap:anywhere}
+.attack-lab td small{font-size:var(--fs-caption)}

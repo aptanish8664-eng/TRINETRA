@@ -8,7 +8,8 @@ import { SimulationLocationNotice } from './SimulationLocationNotice'
 import { api } from '../services/api'
 import { EMPTY_PLAN, type AircraftPlan, type MissionPlan } from './missionPlan'
 
-vi.mock('../services/api', () => ({
+vi.mock('../services/api', async importOriginal => ({
+  ...(await importOriginal<typeof import('../services/api')>()),
   api: {
     generalUsers: vi.fn(), pendingScenarioApprovals: vi.fn(), generalAudit: vi.fn(), decideRegistration: vi.fn(), setUserRole: vi.fn(), setUserActive: vi.fn(),
     commandDecisions: vi.fn(), reviewCommandDecision: vi.fn(), simulationLocation: vi.fn(), relocateSimulation: vi.fn(),
@@ -74,6 +75,28 @@ describe('General account management without native dialogs', () => {
     fireEvent.click(screen.getByRole('button', { name: 'CONFIRM' }))
     await waitFor(() => expect(apiMock.setUserRole).toHaveBeenCalledWith('p2', 'GENERAL'))
     expect(confirm).not.toHaveBeenCalled()
+  })
+
+  it('a registration is approved as OPERATOR unless the General chooses otherwise, whatever the old request asked for', async () => {
+    portal([{ ...person('p5', 'PENDING', null), requested_role: 'GENERAL' }])
+    const select = await screen.findByLabelText('ASSIGN ROLE') as HTMLSelectElement
+    expect(select.value).toBe('OPERATOR')
+    fireEvent.click(screen.getByRole('button', { name: 'APPROVE' }))
+    await waitFor(() => expect(apiMock.decideRegistration).toHaveBeenCalledWith('p5', 'approve', 'OPERATOR', undefined))
+  })
+
+  it('granting GENERAL on approval needs a clear confirmation first', async () => {
+    portal([person('p6', 'PENDING', null)])
+    fireEvent.change(await screen.findByLabelText('ASSIGN ROLE'), { target: { value: 'GENERAL' } })
+    fireEvent.click(screen.getByRole('button', { name: 'APPROVE' }))
+    const form = screen.getByRole('group', { name: 'Confirm account change' })
+    expect(form.textContent).toContain('Approve user-p6 as GENERAL? A General can approve accounts, assign roles')
+    expect(apiMock.decideRegistration).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'CANCEL' }))
+    expect(apiMock.decideRegistration).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'APPROVE' }))
+    fireEvent.click(screen.getByRole('button', { name: 'CONFIRM' }))
+    await waitFor(() => expect(apiMock.decideRegistration).toHaveBeenCalledWith('p6', 'approve', 'GENERAL', undefined))
   })
 
   it('deactivating and activating an account are confirmed in the page', async () => {

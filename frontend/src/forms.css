@@ -74,7 +74,7 @@
 .access-input select { cursor: pointer; }
 .access-input .visibility-toggle { margin-right: -6px; color: var(--field-icon); }
 .access-input .visibility-toggle:hover { color: var(--field-focus); }
-.code-input input { font: 15px var(--mono); letter-spacing: .38em; }
+.code-input input { font: var(--fs-body) var(--mono); letter-spacing: var(--tracking-caps); }
 
 /* the textarea grows with the box; its placeholder wraps inside it instead of running out */
 .access-input:has(textarea), .registration-justification .access-input { height: auto; align-items: flex-start; }
@@ -93,6 +93,5 @@
 .registration-form .access-field { gap: 7px; }
 
 /* the General console's audit filters: the date filters are boxes with a small caption inside */
-.audit-filters .audit-date-filter input { min-height: 0; height: 100%; padding: 0; border: 0; background: transparent; color: var(--field-text); }
-.application-status-controls input { min-height: var(--field-h); padding: 0 var(--field-pad-x); font-family: inherit; font-size: var(--field-font-size); letter-spacing: normal; }
+.audit-filters .audit-date-filter input { min-height: 0; height: 100%; padding: 0; border: 0; background: transparent; color: var(--field-text); }
 .audit-filters select, .audit-filters > input { min-height: var(--field-h); }

@@ -7,13 +7,14 @@ This is a route inventory of the current FastAPI application, not an OpenAPI dum
 | Method and path | Purpose / access |
 |---|---|
 | `GET /api/health` | Public; executes a read-only `SELECT 1` probe and returns legacy readiness fields plus in-process API/database, abstract simulator, WebSocket, detector/model, AI configuration, PX4 receiver, PX4 telemetry freshness, and optional Gazebo receiver/model counts. Database failure returns sanitized `503/degraded`. PX4/Gazebo component state reflects data received by this backend process; it does not verify external process identity, completed flight, or independent vehicle movement. |
-| `POST /api/auth/login` | Public login; creates HttpOnly server session and returns CSRF token. |
-| `POST /api/auth/register` | Public pending registration, rate-limited and input-validated. |
-| `GET /api/auth/registration/{application_id}` | Registration status lookup. |
+| `POST /api/auth/login` | Public login; creates HttpOnly server session and returns CSRF token. Only after the correct password: 403 `{code: "account_pending"}` or `{code: "account_rejected"}`. Anything else wrong: the same 401 message. |
+| `GET /api/auth/setup-status` | Public; `{needs_setup}`, true only while no account exists. |
+| `POST /api/auth/first-run-setup` | `{password, confirm_password}`; loopback clients only (403), only while no account exists (409). Creates `trinetra-general`, loads sample data, signs in; response adds `seed: {status, rows, message}`. |
+| `POST /api/auth/register` | Public pending registration, rate-limited and input-validated. Any role field is ignored; returns `{status: "PENDING"}` (no ID). There is no status lookup endpoint. |
 | `GET /api/auth/session` | Current authenticated session/permissions/CSRF token. |
 | `POST /api/auth/logout` | Authenticated + CSRF; revokes session. |
 | `GET /api/general/users` | General-only account list. |
-| `POST /api/general/users/{user_id}/decision` | General approval/rejection/hold/resume. |
+| `POST /api/general/users/{user_id}/decision` | General approval/rejection/hold/resume. `approve` needs `role` (`OPERATOR` or `GENERAL`); deciding one's own request is refused (409). |
 | `PUT /api/general/users/{user_id}/role` | General role update with last-General safeguards. |
 | `POST /api/general/users/{user_id}/{action}` | General account activation/deactivation action. |
 | `GET /api/general/audit`, `GET /api/general/audit.csv` | General-only filtered audit listing/export. |
@@ -33,6 +34,8 @@ This is a route inventory of the current FastAPI application, not an OpenAPI dum
 | `POST /api/command-decisions/{decision_id}/decision` | Independent General decision; validates and executes an approved command. |
 | `WS /api/simulations/{run_id}/stream` | Authenticated cookie; checks run ownership and configured origin before accepting; sends authoritative state through a per-client bounded queue (4 states). On queue overflow it drops the oldest replaceable snapshot; a send blocked longer than 5 seconds is closed with code 1013. |
 | `GET /api/history`, `GET /api/replay/{run_id}` | Authenticated own/all-scoped history and snapshots/events. |
+| `GET /api/replay/flights?q=&offset=&limit=&tz=` | Own/all-scoped flown missions, newest first, one page at a time (`limit` 1-100, default 30); `q` searches the mission name and the date and time flown in time zone `tz`. Returns `{flights, total, offset, limit, has_more}`; each flight has a `status` and its recorded `track_samples`. Every flight is reachable: there is no cap. |
+| `GET /api/replay/flights/{deployment_id}?flight=N` | One flight from stored data only (default: the newest): flown tracks (1 Hz), planned and runtime routes, levels, operator actions, attacks, executor events and notes on anything missing. |
 | `POST /api/experiments/compare` | Authenticated deterministic baseline/adaptive paired experiment. Schema-v3 metadata records engine/detector versions and mode, optional model ID, Python/platform, effective config and per-policy SHA-256 hashes, seed/attack settings, UTC start/end times, trial IDs, and explicit `null` for unavailable Scenario/PX4/Gazebo/dataset/source revision. Detection indicators remain run-level event-presence measures. |
 | `GET /api/experiments/{experiment_id}.csv`, `GET /api/experiments/{experiment_id}`, `GET /api/analytics/{run_id}.csv` | Authenticated owner/General scoped exports/results. |
 

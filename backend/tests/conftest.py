@@ -101,11 +101,11 @@ def register_and_approve(general_client, *, role: str = "OPERATOR", username: st
         "username": username,
         "email": None,
         "password": OPERATOR_PASSWORD,
-        "requested_role": role,
         "justification": "Automated workflow test",
     })
     assert response.status_code == 201
-    user_id = response.json()["application_id"]
+    with SessionLocal() as db:                       # registration returns no ID: the General finds the request in their list
+        user_id = db.query(UserRecord.id).filter(UserRecord.username == username.casefold()).scalar()
     decision = client.post(
         f"/api/general/users/{user_id}/decision",
         json={"decision": "approve", "role": role},

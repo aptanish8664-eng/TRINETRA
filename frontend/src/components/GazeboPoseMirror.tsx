@@ -1,3 +1,4 @@
+import { runWhileOnScreen } from './renderLoop'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js'
@@ -227,13 +228,10 @@ export function GazeboPoseMirror({ selectedModel, onSelect }: GazeboPoseMirrorPr
       const observer = new ResizeObserver(resize)
       observer.observe(host)
       resize()
-      let frame = 0
-      const render = () => {
+      const stopLoop = runWhileOnScreen(host, () => {
         controls.update()
         renderer.render(scene, camera)
-        frame = requestAnimationFrame(render)
-      }
-      render()
+      })
       let stoppedForRender = true
       void loadX500Model().then(template => {
         if (!stoppedForRender) return
@@ -243,7 +241,7 @@ export function GazeboPoseMirror({ selectedModel, onSelect }: GazeboPoseMirrorPr
 
       return () => {
         stoppedForRender = false
-        cancelAnimationFrame(frame)
+        stopLoop()
         observer.disconnect()
         renderer.domElement.removeEventListener('pointerup', selectAtPointer)
         controls.dispose()

@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field, SecretStr, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 
 from .mission_planning.schemas import MissionPlan
 
@@ -32,11 +32,13 @@ class LoginRequest(BaseModel):
 
 
 class RegistrationRequest(BaseModel):
+    # Nobody chooses their own role. Any role (or role-like) field sent with a registration is ignored, not stored.
+    model_config = ConfigDict(extra="ignore")
+
     full_name: str = Field(min_length=1, max_length=100)
     username: str = Field(min_length=3, max_length=64, pattern=r"^[A-Za-z0-9._-]+$")
     email: Optional[str] = Field(default=None, min_length=3, max_length=254)
     password: SecretStr = Field(min_length=12, max_length=128)
-    requested_role: Literal["GENERAL", "OPERATOR"]
     justification: Optional[str] = Field(default=None, max_length=1000)
 
     @field_validator("email")

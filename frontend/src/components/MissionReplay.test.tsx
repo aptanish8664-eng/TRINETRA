@@ -1,10 +1,10 @@
 /** Mission replay: stored data only, planned data labelled as planned, a scrubbable timeline with play/pause, level lanes and markers. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MissionReplay, clockLabel, levelAt, positionAt } from './MissionReplay'
 import { api, type ReplayFlight } from '../services/api'
 
-vi.mock('../services/api', () => ({ api: { replayFlights: vi.fn(), replayFlight: vi.fn() } }))
+vi.mock('../services/api', async importOriginal => ({ ...(await importOriginal<typeof import('../services/api')>()), api: { replayFlights: vi.fn(), replayFlight: vi.fn() } }))
 const apiMock = vi.mocked(api)
 
 const T0 = Date.parse('2026-12-12T10:00:00Z')
@@ -29,10 +29,10 @@ const flight = (overrides: Partial<ReplayFlight> = {}): ReplayFlight => ({
   flight_events: [], notes: [], ...overrides,
 })
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); vi.useRealTimers() })
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.useRealTimers(); window.sessionStorage.clear() })
 
 const open = async (value: ReplayFlight) => {
-  apiMock.replayFlights.mockResolvedValue({ flights: [{ deployment_id: 'dep-1', flight: 1, flights_of_mission: 1, title: 'Uri test', version: 1, deployed_at: at(-60), first_run_at: at(0), last_finished_at: at(120), runs: 3, aircraft: ['px4-1', 'px4-2'], active: false, track_samples: 152 }] })
+  apiMock.replayFlights.mockResolvedValue({ flights: [{ deployment_id: 'dep-1', flight: 1, flights_of_mission: 1, title: 'Uri test', version: 1, deployed_at: at(-60), first_run_at: at(0), last_finished_at: at(120), runs: 3, aircraft: ['px4-1', 'px4-2'], active: false, track_samples: 152, status: 'completed' }], total: 1, offset: 0, limit: 30, has_more: false })
   apiMock.replayFlight.mockResolvedValue(value)
   render(<MissionReplay/>)
   await screen.findByRole('img', { name: /Map of the flight/ })
@@ -99,15 +99,16 @@ describe('MissionReplay', () => {
 
 describe('replay helpers', () => {
   it('lists each flight of a mission separately and loads the one picked', async () => {
-    const summary = { deployment_id: 'dep-1', flights_of_mission: 2, title: 'Uri test', version: 1, deployed_at: at(-60), last_finished_at: at(120), runs: 1, aircraft: ['px4-1'], active: false, track_samples: 5 }
-    apiMock.replayFlights.mockResolvedValue({ flights: [{ ...summary, flight: 2, first_run_at: at(600) }, { ...summary, flight: 1, first_run_at: at(0) }] })
+    const summary = { deployment_id: 'dep-1', flights_of_mission: 2, title: 'Uri test', version: 1, deployed_at: at(-60), last_finished_at: at(120), runs: 1, aircraft: ['px4-1'], active: false, track_samples: 5, status: 'completed' as const }
+    apiMock.replayFlights.mockResolvedValue({ flights: [{ ...summary, flight: 2, first_run_at: at(600) }, { ...summary, flight: 1, first_run_at: at(0) }], total: 2, offset: 0, limit: 30, has_more: false })
     apiMock.replayFlight.mockResolvedValue(flight())
     render(<MissionReplay/>)
     await screen.findByRole('img', { name: /Map of the flight/ })
     expect(apiMock.replayFlight).toHaveBeenLastCalledWith('dep-1', 2)
-    const picker = screen.getByRole('combobox', { name: /Flight/ }) as HTMLSelectElement
-    expect(Array.from(picker.options).map(option => option.text.includes('flight 1 of 2') || option.text.includes('flight 2 of 2'))).toEqual([true, true])
-    fireEvent.change(picker, { target: { value: 'dep-1#1' } })
+    fireEvent.click(screen.getByRole('combobox', { name: 'Run to replay' }))
+    const rows = within(screen.getByRole('listbox')).getAllByRole('option')
+    expect(rows.map(option => /flight [12] of 2/.exec(option.textContent ?? '')?.[0])).toEqual(['flight 2 of 2', 'flight 1 of 2'])
+    fireEvent.click(rows[1])
     await waitFor(() => expect(apiMock.replayFlight).toHaveBeenLastCalledWith('dep-1', 1))
   })
 

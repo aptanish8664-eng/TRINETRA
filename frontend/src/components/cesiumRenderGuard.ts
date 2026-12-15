@@ -23,7 +23,8 @@ export interface GuardableViewer {
 /** Options every viewer must be created with: no modal render-error dialog. */
 export const SAFE_VIEWER_OPTIONS = { showRenderLoopErrors: false } as const
 /** Render on demand: a frame is drawn when something changed (camera, entities, imagery) or at most every half second of clock time. */
-export const ON_DEMAND_RENDER_OPTIONS = { requestRenderMode: true, maximumRenderTimeChange: 0.5 } as const
+// targetFrameRate: a map that is following or animating is smooth at 30 frames per second and costs half as much as at 60.
+export const ON_DEMAND_RENDER_OPTIONS = { requestRenderMode: true, maximumRenderTimeChange: 0.5, targetFrameRate: 30 } as const
 
 /**
  * WebGL can lose its context (GPU reset, too many contexts, sleep). Calls `onLost` once per loss; the caller recreates the viewer.

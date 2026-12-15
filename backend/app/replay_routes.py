@@ -1,8 +1,9 @@
 """Mission replay: one finished (or running) flight assembled ONLY from what is already stored. Read-only; nothing is computed into the past.
 
-GET /api/replay/flights                              flights the user may see, newest first. One deployment can be flown several times: a FLIGHT is a group of runs
-                                                    that overlap in time (a hand-over run overlaps the run it takes over); a run that starts after every earlier
-                                                    run of the deployment has finished starts the next flight.
+GET /api/replay/flights?q=&offset=&limit=&tz=        flights the user may see, newest first, one page at a time; `q` searches the mission name and the date and time
+                                                    flown (in the `tz` time zone). One deployment can be flown several times: a FLIGHT is a group of runs that
+                                                    overlap in time (a hand-over run overlaps the run it takes over); a run that starts after every earlier run of
+                                                    the deployment has finished starts the next flight. Every flight ever made is listed: nothing is capped.
 GET /api/replay/flights/{deployment_id}?flight=N    everything needed to replay flight N (1 = the first; default: the newest):
 
 * `aircraft[].track`         FLOWN positions (flight_track_samples, 1 Hz). Absent for flights flown before the recorder existed.
@@ -21,6 +22,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
@@ -28,7 +30,7 @@ from . import execution_routes as execution
 from .auth_routes import require_permission
 from .authorization import Permission, has_permission
 from .persistence.database import (all_mission_executions, audit_events_between, experiment_results_between, flight_track_counts_by_execution, flight_track_samples,
-                                   flown_deployments, list_mission_execution_events, operator_state_for, STORY_KEEP)
+                                   flown_runs, list_mission_execution_events, operator_state_for)
 from .security import AuthContext
 
 router = APIRouter()
@@ -90,21 +92,63 @@ def _window(group: list[dict[str, Any]], now: datetime) -> tuple[datetime, datet
     return start, end
 
 
+def _status(group: list[dict[str, Any]]) -> str:
+    """One word for a whole flight from the states of its runs."""
+    if any(run["active"] for run in group):
+        return "in_progress"
+    states = {run["state"] for run in group}
+    if states == {"completed"}:
+        return "completed"
+    if "completed" in states:
+        return "partly_completed"
+    return "aborted" if "aborted" in states else "failed"
+
+
+def _zone(name: str) -> Any:
+    try:
+        return ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError, OSError):
+        return timezone.utc
+
+
+def _search_text(title: Optional[str], began: datetime, zone: Any) -> str:
+    """What the search box matches: the mission name and the ways a person writes the date and time it was flown (their time zone)."""
+    local = began.replace(tzinfo=timezone.utc).astimezone(zone)
+    return (f"{title or 'mission'} {local:%d %b %Y, %H:%M} {local.day} {local:%b %Y} {local:%d %B %Y} {local.day} {local:%B} "
+            f"{local:%Y-%m-%d} {local:%d/%m/%Y}").casefold()
+
+
 @router.get("/api/replay/flights")
-def list_flights(context: AuthContext = Depends(require_permission(Permission.MISSION_READ_OWN))) -> dict:
+def list_flights(q: str = Query(default="", max_length=100), offset: int = Query(default=0, ge=0), limit: int = Query(default=30, ge=1, le=100),
+                 tz: str = Query(default="UTC", max_length=64), context: AuthContext = Depends(require_permission(Permission.MISSION_READ_OWN))) -> dict:
     now = datetime.now(timezone.utc).replace(tzinfo=None)
-    out = []
-    for row in flown_deployments(context.user.id, include_all=_include_all(context)):
-        groups = split_flights(all_mission_executions(row["id"]))
-        counts = flight_track_counts_by_execution([run["id"] for group in groups for run in group])
+    by_mission: dict[str, list[dict[str, Any]]] = {}
+    for run in flown_runs(context.user.id, include_all=_include_all(context)):
+        by_mission.setdefault(run["deployment_id"], []).append(run)
+    words, zone = q.casefold().replace(",", " ").split(), _zone(tz)
+    found: list[tuple[datetime, int, list[dict[str, Any]], int]] = []                 # (start, flight number, its runs, flights of the mission)
+    for runs in by_mission.values():
+        groups = split_flights(runs)
         for number, group in enumerate(groups, start=1):
-            start, end = _window(group, now)
-            out.append({"deployment_id": row["id"], "flight": number, "flights_of_mission": len(groups), "title": row.get("scenario_title"), "version": row.get("scenario_version_number"),
-                        "deployed_at": row["created_at"], "first_run_at": _iso(start), "last_finished_at": None if any(run["active"] for run in group) else _iso(end),
-                        "runs": len(group), "aircraft": sorted({run["aircraft_id"] for run in group}), "active": any(run["active"] for run in group),
-                        "track_samples": sum(counts.get(run["id"], 0) for run in group)})
-    out.sort(key=lambda item: item["first_run_at"], reverse=True)
-    return {"flights": out, "simulation_only": True}
+            start, _end = _window(group, now)
+            if words:
+                text = _search_text(group[0]["title"], start, zone)
+                if not all(word in text for word in words):
+                    continue
+            found.append((start, number, group, len(groups)))
+    found.sort(key=lambda item: (item[0], item[2][0]["id"]), reverse=True)
+    page = found[offset:offset + limit]
+    counts = flight_track_counts_by_execution([run["id"] for _start, _number, group, _total in page for run in group])
+    out = []
+    for start, number, group, of_mission in page:
+        _start, end = _window(group, now)
+        first = group[0]
+        active = any(run["active"] for run in group)
+        out.append({"deployment_id": first["deployment_id"], "flight": number, "flights_of_mission": of_mission, "title": first["title"], "version": first["version"],
+                    "deployed_at": first["deployed_at"], "first_run_at": _iso(start), "last_finished_at": None if active else _iso(end),
+                    "runs": len(group), "aircraft": sorted({run["aircraft_id"] for run in group}, key=lambda item: (len(item), item)), "active": active,
+                    "status": _status(group), "track_samples": sum(counts.get(run["id"], 0) for run in group)})
+    return {"flights": out, "total": len(found), "offset": offset, "limit": limit, "has_more": offset + len(out) < len(found), "simulation_only": True}
 
 
 @router.get("/api/replay/flights/{deployment_id}")
@@ -137,9 +181,7 @@ def build_replay(deployment: dict[str, Any], plan: Any, flight: Optional[int] = 
 
     # flown tracks
     tracks: dict[str, list[list[Any]]] = {}
-    for sample in flight_track_samples(deployment_id):
-        if sample["execution_id"] not in run_ids:
-            continue
+    for sample in flight_track_samples(deployment_id, execution_ids=[run["id"] for run in runs]):
         tracks.setdefault(sample["aircraft_id"], []).append([sample["at"], sample["latitude"], sample["longitude"], sample["relative_altitude_m"], sample["execution_id"]])
     if runs and not tracks:
         notes.append("No flown positions were recorded for this flight (positions are recorded only for flights flown since the flight recorder was added). "
@@ -149,7 +191,7 @@ def build_replay(deployment: dict[str, Any], plan: Any, flight: Optional[int] = 
     flight_events: list[dict[str, Any]] = []
     armed_at: dict[str, datetime] = {}
     for run in runs:
-        for event in list_mission_execution_events(run["id"], limit=5000):
+        for event in list_mission_execution_events(run["id"], limit=None):
             if event["type"] in FLIGHT_EVENT_TYPES:
                 flight_events.append({"at": event["occurred_at"], "aircraft_id": run["aircraft_id"], "run_id": run["id"], "type": event["type"], "message": event["message"]})
             if event["type"] == "armed" and run["aircraft_id"] not in armed_at:
@@ -162,8 +204,6 @@ def build_replay(deployment: dict[str, Any], plan: Any, flight: Optional[int] = 
     stored = operator_state_for(deployment_id)
     window_start = max(start - timedelta(seconds=60), previous_end) if previous_end else start - timedelta(seconds=60)
     window_end = min(end + timedelta(minutes=15), next_start) if next_start else end + timedelta(minutes=15)
-    if sum(1 for row in stored if row["kind"] == "story") >= STORY_KEEP:
-        notes.append(f"The stored story keeps the newest {STORY_KEEP} items per mission; earlier level changes and story lines of this flight were trimmed.")
     for row in stored:
         data = row["data"]
         if row["kind"] == "story" and isinstance(data, dict) and str(data.get("kind", "")).startswith("level_"):

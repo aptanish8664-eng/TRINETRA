@@ -13,6 +13,26 @@ const isLiveRun = (value: StoredResult['result']): value is LiveRunRecord => (va
 const when = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
 const seconds = (value: number | null | undefined) => (value === null || value === undefined ? '—' : `${value.toFixed(1)} s`)
 
+const DRAWN_BUCKETS = 700                    // about one per unit of the chart's width
+
+/** The points to draw of a long run: the lowest and highest score of each stretch, in time order, so a short spike never disappears.
+ * The record keeps every sample; only the line on screen is thinned. */
+export function thinnedForDrawing(points: RunTimelinePoint[], buckets = DRAWN_BUCKETS): RunTimelinePoint[] {
+  if (points.length <= buckets * 2) return points
+  const size = points.length / buckets
+  const out: RunTimelinePoint[] = [points[0]]
+  for (let bucket = 0; bucket < buckets; bucket++) {
+    let low: RunTimelinePoint | null = null, high: RunTimelinePoint | null = null
+    for (let i = Math.floor(bucket * size); i < Math.floor((bucket + 1) * size); i++) {
+      if (!low || points[i].score < low.score) low = points[i]
+      if (!high || points[i].score > high.score) high = points[i]
+    }
+    if (low && high) for (const point of low.t <= high.t ? [low, high] : [high, low]) if (point !== out[out.length - 1]) out.push(point)
+  }
+  if (out[out.length - 1] !== points[points.length - 1]) out.push(points[points.length - 1])
+  return out
+}
+
 /** Threat score over flight time for one aircraft; the attack window is shaded. Plain SVG, no data is invented. */
 export function RunTimeline({ aircraft, points, attacks }: { aircraft: string; points: RunTimelinePoint[]; attacks: LiveRunRecord['attacks'] }) {
   const width = 720, height = 190, left = 40, bottom = 26, top = 10
@@ -20,17 +40,18 @@ export function RunTimeline({ aircraft, points, attacks }: { aircraft: string; p
   const end = Math.max(points[points.length - 1].t, ...attacks.filter(item => item.target_aircraft === aircraft).map(item => item.start_s + item.duration_s))
   const x = (t: number) => left + (t / Math.max(end, 1)) * (width - left - 8)
   const y = (score: number) => top + (1 - Math.min(Math.max(score, 0), 100) / 100) * (height - top - bottom)
-  const path = points.map((point, index) => `${index ? 'L' : 'M'}${x(point.t).toFixed(1)},${y(point.score).toFixed(1)}`).join(' ')
+  const drawn = thinnedForDrawing(points)
+  const path = drawn.map((point, index) => `${index ? 'L' : 'M'}${x(point.t).toFixed(1)},${y(point.score).toFixed(1)}`).join(' ')
   return <svg role="img" className="run-timeline" viewBox={`0 0 ${width} ${height}`} aria-label={`Threat score of ${aircraft} over flight time`}>
     {attacks.filter(item => item.target_aircraft === aircraft).map((item, index) => <g key={index}>
       <rect x={x(item.start_s)} y={top} width={Math.max(2, x(item.start_s + item.duration_s) - x(item.start_s))} height={height - top - bottom} fill="currentColor" opacity="0.12"/>
-      <text x={x(item.start_s) + 3} y={top + 11} fontSize="10" fill="currentColor">attack: {item.type}</text></g>)}
+      <text x={x(item.start_s) + 3} y={top + 11} fontSize="12" fill="currentColor">attack: {item.type}</text></g>)}
     {[0, 25, 50, 75, 100].map(score => <g key={score}><line x1={left} x2={width - 8} y1={y(score)} y2={y(score)} stroke="currentColor" opacity="0.15"/>
-      <text x={4} y={y(score) + 3} fontSize="10" fill="currentColor">{score}</text></g>)}
+      <text x={4} y={y(score) + 3} fontSize="12" fill="currentColor">{score}</text></g>)}
     <path d={path} fill="none" stroke="currentColor" strokeWidth="1.6"/>
-    {points.filter((_, index) => index % Math.ceil(points.length / 140) === 0).map((point, index) => <circle key={index} cx={x(point.t)} cy={y(point.score)} r="2" fill={TIER_COLOUR[point.tier] ?? 'currentColor'}/>)}
-    <text x={left} y={height - 6} fontSize="10" fill="currentColor">0 s</text>
-    <text x={width - 8} y={height - 6} fontSize="10" textAnchor="end" fill="currentColor">{end.toFixed(0)} s flight time</text>
+    {drawn.filter((_, index) => index % Math.ceil(drawn.length / 140) === 0).map((point, index) => <circle key={index} cx={x(point.t)} cy={y(point.score)} r="2" fill={TIER_COLOUR[point.tier] ?? 'currentColor'}/>)}
+    <text x={left} y={height - 6} fontSize="12" fill="currentColor">0 s</text>
+    <text x={width - 8} y={height - 6} fontSize="12" textAnchor="end" fill="currentColor">{end.toFixed(0)} s flight time</text>
   </svg>
 }
 

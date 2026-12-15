@@ -3,7 +3,8 @@
 While any mission run is active it:
 
 * stores each flying aircraft's position once per second (`flight_track_samples`, written in batches every FLUSH_EVERY_S), from the PX4 telemetry
-  the backend receives (GLOBAL_POSITION_INT). Only a valid, fresh position is stored; a gap in telemetry is a gap in the track, never filled in;
+  the backend receives (GLOBAL_POSITION_INT). Only a valid, fresh position is stored; a gap in telemetry is a gap in the track, never filled in.
+  Recordings are permanent: nothing here or elsewhere prunes or caps them;
 * asks the live threat monitor for each deployment every OBSERVE_EVERY_S and records every Watch / Suspected / Confirmed level change in the run's
   story (operator_control._observe, the same code the Mission Control threat summary uses), so a flight that nobody watched still has its level
   history. Recording is not an action: no suggestion is ever executed.
@@ -26,7 +27,8 @@ SAMPLE_EVERY_S = 1.0
 FLUSH_EVERY_S = 5.0
 OBSERVE_EVERY_S = 2.0
 MAX_TELEMETRY_AGE_S = 3.0          # an older position is not stored (the aircraft may have moved on since)
-MAX_BUFFER = 5000                  # a database that refuses writes never grows memory without bound
+MAX_BUFFER = 200_000               # only while the database refuses writes: unwritten samples wait in memory (about 9 hours of 6 aircraft)
+STOP_WAIT_S = 10.0                 # how long shutdown waits for the last batch to be written
 
 
 def _utcnow_naive() -> datetime:
@@ -86,10 +88,13 @@ class FlightRecorder:
         batch, self.buffer = self.buffer, []
         try:
             self.stored += add_flight_track_samples(batch)
-        except Exception:  # noqa: BLE001 - recording must never take the backend down; the loss is logged and counted
-            LOGGER.exception("flight track batch of %d samples could not be stored", len(batch))
-            self.buffer = batch[-MAX_BUFFER:] if len(batch) <= MAX_BUFFER else batch[-MAX_BUFFER:]
-            self.dropped += max(0, len(batch) - MAX_BUFFER)
+        except Exception:  # noqa: BLE001 - recording must never take the backend down; a loss is logged and counted
+            LOGGER.exception("flight track batch of %d samples could not be stored; it is kept and tried again", len(batch))
+            self.buffer = batch[-MAX_BUFFER:]
+            lost = len(batch) - len(self.buffer)
+            if lost:
+                self.dropped += lost
+                LOGGER.error("RECORDING LOST: %d flight track samples were discarded because the database has refused writes for too long (%d in total)", lost, self.dropped)
 
     def observe(self, active: list[dict[str, Any]]) -> None:
         """Record level changes for every deployment that is flying, with the roles of its own plan (and its run-time role changes)."""
@@ -119,6 +124,7 @@ class FlightRecorder:
 
 
 _recorder: Optional[FlightRecorder] = None
+_thread: Optional[threading.Thread] = None
 _stop = threading.Event()
 
 
@@ -128,7 +134,7 @@ def enabled() -> bool:
 
 def start() -> Optional[FlightRecorder]:
     """Starts the recorder thread (once). Returns None when it is disabled."""
-    global _recorder
+    global _recorder, _thread
     if not enabled():
         return None
     if _recorder is not None:
@@ -148,11 +154,15 @@ def start() -> Optional[FlightRecorder]:
         except Exception:  # noqa: BLE001
             LOGGER.exception("final flight recorder flush failed")
 
-    threading.Thread(target=loop, name="flight-recorder", daemon=True).start()
+    _thread = threading.Thread(target=loop, name="flight-recorder", daemon=True)
+    _thread.start()
     return recorder
 
 
 def stop() -> None:
-    global _recorder
+    """Ends the recorder and waits for its last batch: a server shutdown must not lose the newest seconds of a flight."""
+    global _recorder, _thread
     _stop.set()
-    _recorder = None
+    if _thread is not None:
+        _thread.join(STOP_WAIT_S)
+    _recorder = _thread = None

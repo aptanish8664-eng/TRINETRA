@@ -141,7 +141,6 @@ describe('shared API CSRF handling', () => {
       username: 'pending-user',
       email: '',
       password: 'SensitiveSubmittedValue123',
-      requested_role: 'OPERATOR',
       justification: '',
     })).rejects.toMatchObject({
       status: 422,

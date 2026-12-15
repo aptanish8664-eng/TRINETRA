@@ -53,7 +53,7 @@ def restore() -> dict[str, int]:
     from .mission_planning.schemas import AircraftPlan
     counts = {"roles": 0, "ack": 0, "story": 0, "flown": 0}
     try:
-        rows = database.operator_state_load()
+        rows = database.operator_state_load(operator_control.STORY_MAX)
     except Exception:  # noqa: BLE001
         LOGGER.exception("operator state could not be read; starting with none")
         return counts

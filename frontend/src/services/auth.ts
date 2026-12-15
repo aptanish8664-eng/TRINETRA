@@ -27,20 +27,12 @@ export interface RegistrationApplication {
   username: string
   email: string | null
   password: string
-  requested_role: ApplicationRole
   justification: string
 }
 
+/** A registration only says it was received: there is no ID and no status lookup. The sign-in page tells the applicant where they stand. */
 export interface RegistrationReceipt {
-  application_id: string
   status: 'PENDING'
-}
-
-export interface RegistrationStatus {
-  application_id: string
-  status: AccountStatus
-  rejection_message: string | null
-  assigned_role: ApplicationRole | null
 }
 
 export interface ManagedUser {
@@ -48,7 +40,6 @@ export interface ManagedUser {
   full_name: string
   username: string
   email: string | null
-  requested_role: ApplicationRole | null
   role: ApplicationRole | null
   account_status: AccountStatus
   registration_note: string | null

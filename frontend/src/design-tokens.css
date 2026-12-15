@@ -15,15 +15,18 @@
   --font-sans: Manrope, Inter, "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
   --font-mono: "DM Mono", ui-monospace, Menlo, Consolas, monospace;
   --sans: var(--font-sans);                      /* many existing rules already ask for var(--sans); it was never defined */
-  --fs-xs: 12px;      /* eyebrows, badges, table captions */
-  --fs-help: 13px;    /* helper text under a field */
-  --fs-label: 14px;   /* field labels */
+  --fs-caption: 12px; /* badges, captions, eyebrows, table heads, map scale: nothing readable is smaller */
+  --fs-small: 13px;   /* all-caps button labels, tabs and dense metadata */
+  --fs-label: 14px;   /* field labels, table cells, list rows */
   --fs-body: 15px;    /* body text and input text */
   --fs-lead: 16px;    /* intro paragraphs, card titles */
   --fs-h4: 18px; --fs-h3: 22px; --fs-h2: 28px; --fs-h1: 34px;
-  --lh-tight: 1.25; --lh-body: 1.55;
+  --fs-xs: var(--fs-caption);    /* older name, same size */
+  --fs-help: var(--fs-label);    /* helper text is body text: 14px (it was 13px) */
+  --lh-tight: 1.25; --lh-snug: 1.4; --lh-body: 1.55;   /* headings; captions and controls; running text */
   --fw-regular: 400; --fw-medium: 500; --fw-semibold: 600; --fw-bold: 700;
   --tracking-caps: .06em;                        /* the only letter spacing for all-caps kickers and buttons */
+  --tracking-tight: -.01em;                      /* headings */
 
   /* surfaces, accents and shapes */
   --accent: #55d9ff; --accent-strong: #8be5fb; --accent-soft: rgba(85, 217, 255, .12); --accent-text: #7fd8f2;
@@ -52,7 +55,7 @@
 /* one Card: same padding, radius, border and header style; its footer (actions) sits at the bottom so a row of cards lines up */
 .ui-card { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--card-pad); border: 1px solid var(--border-1); border-radius: var(--card-radius); background: var(--surface-1); min-width: 0; }
 .ui-card > .ui-card-actions { margin-top: auto; display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; padding-top: var(--sp-2); }
-.ui-section-heading { margin: 0; font-size: 20px; line-height: 1.25; letter-spacing: -.02em; font-weight: 600; }
+.ui-section-heading { margin: 0; font-size: 20px; line-height: var(--lh-tight); letter-spacing: var(--tracking-tight); font-weight: 600; }
 .ui-eyebrow { font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-semibold); letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--accent-text); }
 
 /* one button and input height on the pages that use the tokens */
@@ -67,7 +70,7 @@
 .visuals-static .skeleton, .skeleton-static .skeleton { animation: none; }
 @keyframes skeleton-shimmer { to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
-.empty-state { margin: 0; padding: var(--sp-5); border: 1px dashed var(--border-2); border-radius: var(--card-radius); color: var(--text-2); font-size: 13px; line-height: 1.6; }
+.empty-state { margin: 0; padding: var(--sp-5); border: 1px dashed var(--border-2); border-radius: var(--card-radius); color: var(--text-2); font-size: var(--fs-label); line-height: var(--lh-body); }
 .empty-state button { margin-top: var(--sp-2); }
 
 /* tier colours, defined once */

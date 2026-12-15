@@ -22,6 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
 from .auth_routes import require_permission, require_csrf, router as auth_router
+from .first_run import router as first_run_router
 from .authorization import Permission, has_permission
 from .ai.routes import router as ai_router
 from .config import (
@@ -202,6 +203,7 @@ app.add_middleware(
     expose_headers=["X-Request-ID"],
 )
 app.include_router(auth_router)
+app.include_router(first_run_router)
 app.include_router(ai_router)
 app.include_router(scenario_router)
 app.include_router(fleet_router)

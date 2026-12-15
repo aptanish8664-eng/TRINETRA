@@ -69,13 +69,13 @@ export function DetectIllustration() {
   return <svg ref={ref} className={`story-illustration illu-detect ${seen ? 'illu-live' : ''}`} viewBox="0 0 340 170" preserveAspectRatio="xMidYMid meet" role="img" aria-label={title}>
     <title>{title}</title>
     <g className="illu-axes">
-      <text x="30" y="9" className="illu-small">POSITION OVER TIME</text>
-      <text x="326" y="9" textAnchor="end" className="illu-tag">{DETECT_LABELS.illustration}</text>
-      <rect x="30" y="14" width="296" height="82" className="illu-frame"/>
-      <path d="M30 40 H326 M30 62 H326 M30 84 H326 M104 14 V96 M178 14 V96 M252 14 V96" className="illu-grid"/>
+      <text x="30" y="11" className="illu-small">POSITION OVER TIME</text>
+      <text x="332" y="11" textAnchor="end" className="illu-tag">{DETECT_LABELS.illustration}</text>
+      <rect x="30" y="16" width="302" height="84" className="illu-frame"/>
+      <path d="M30 40 H332 M30 62 H332 M30 84 H332 M106 16 V100 M181 16 V100 M257 16 V100" className="illu-grid"/>
       <text x="30" y="108" className="illu-small">{DETECT_LABELS.probability}</text>
-      <rect x="30" y="112" width="296" height="40" className="illu-frame"/>
-      <text x="326" y="163" textAnchor="end" className="illu-small">TIME →</text>
+      <rect x="30" y="112" width="302" height="40" className="illu-frame"/>
+      <text x="332" y="165" textAnchor="end" className="illu-small">TIME →</text>
     </g>
 
     {/* the three tracks: truth and estimate stay together, the reported GPS leaves them at the injection */}
@@ -85,28 +85,28 @@ export function DetectIllustration() {
     <path d="M150 69.5 C190 62 236 38 326 22" pathLength={1} className="illu-line illu-reported illu-draw"/>
 
     {/* the injection: one marked point, one line through both plots */}
-    <path d="M150 14 V152" className="illu-injection"/>
+    <path d="M150 16 V152" className="illu-injection"/>
     <path d="M150 65.5 L154 69.5 L150 73.5 L146 69.5 Z" className="illu-marker-injection"/>
-    <text x="154" y="93" className="illu-injection-label">{DETECT_LABELS.injection}</text>
+    <text x="155" y="96" className="illu-injection-label">{DETECT_LABELS.injection}</text>
     <path d="M318 51 V22 M315 25 L318 21 L321 25 M315 48 L318 52 L321 48" className="illu-divergence"/>
-    <text x="312" y="38" textAnchor="end" className="illu-small">{DETECT_LABELS.divergence}</text>
+    <text x="326" y="76" textAnchor="end" className="illu-small">{DETECT_LABELS.divergence}</text>
 
     {/* legend */}
     <g className="illu-legend">
-      <path d="M36 26 H50" className="illu-line illu-truth"/><text x="54" y="28.5">{DETECT_LABELS.tracks[0]}</text>
-      <path d="M36 37 H50" className="illu-line illu-estimate"/><text x="54" y="39.5">{DETECT_LABELS.tracks[1]}</text>
-      <path d="M36 48 H50" className="illu-line illu-reported"/><text x="54" y="50.5">{DETECT_LABELS.tracks[2]}</text>
+      <path d="M36 26 H48" className="illu-line illu-truth"/><text x="52" y="30">{DETECT_LABELS.tracks[0]}</text>
+      <path d="M36 39 H48" className="illu-line illu-estimate"/><text x="52" y="43">{DETECT_LABELS.tracks[1]}</text>
+      <path d="M36 52 H48" className="illu-line illu-reported"/><text x="52" y="56">{DETECT_LABELS.tracks[2]}</text>
     </g>
 
     {/* the probability: flat, then rising across the two thresholds */}
-    <path d="M30 128 H326" className="illu-threshold illu-act"/>
-    <path d="M30 140 H326" className="illu-threshold illu-watch"/>
-    <text x="34" y="126" className="illu-act-label">{DETECT_LABELS.act}</text>
-    <text x="34" y="138" className="illu-watch-label">{DETECT_LABELS.watch}</text>
-    <path d="M30 151 L60 150 L90 151 L120 150 L150 149" className="illu-line illu-probability"/>
+    <path d="M30 128 H332" className="illu-threshold illu-act"/>
+    <path d="M30 140 H332" className="illu-threshold illu-watch"/>
+    <text x="34" y="125.5" className="illu-act-label">{DETECT_LABELS.act}</text>
+    <text x="34" y="137.5" className="illu-watch-label">{DETECT_LABELS.watch}</text>
+    <path d="M30 150.5 L60 149.5 L90 150.5 L120 149.5 L150 149" className="illu-line illu-probability"/>
     <path d="M150 149 C172 148 190 140 204 128 S250 117 326 113" pathLength={1} className="illu-line illu-probability illu-draw illu-draw-late"/>
     <circle cx="204" cy="128" r="3.4" className="illu-cross"/>
-    <text x="200" y="118" textAnchor="end" className="illu-cross-label">{DETECT_LABELS.crossed}</text>
+    <text x="197" y="121" textAnchor="end" className="illu-cross-label">{DETECT_LABELS.crossed}</text>
   </svg>
 }
 
@@ -120,8 +120,8 @@ export function AdaptIllustration() {
       <marker id="illu-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#56e3b1"/></marker>
     </defs>
     <path d="M20 40 H320 M20 90 H320 M20 140 H320 M70 14 V150 M140 14 V150 M210 14 V150 M280 14 V150" className="illu-grid"/>
-    <text x="20" y="9" className="illu-small">FLEET RESPONSE</text>
-    <text x="326" y="9" textAnchor="end" className="illu-tag">{ADAPT_LABELS.illustration}</text>
+    <text x="8" y="11" className="illu-small">FLEET RESPONSE</text>
+    <text x="332" y="11" textAnchor="end" className="illu-tag">{ADAPT_LABELS.illustration}</text>
 
     {/* px4-1, the primary: what it has flown, and the rest of its route */}
     <path d="M18 112 L52 94" className="illu-line illu-flown"/>
@@ -129,31 +129,31 @@ export function AdaptIllustration() {
     <path d="M108 70 m-2.5 -2.5 h5 v5 h-5 z" className="illu-waypoint"/>
     <circle cx="52" cy="94" r="17" className="illu-threat-ring"/>
     <Aircraft symbol="illu-trinetra-arrow" x={52} y={94} angle={66} colour={PRIMARY}/>
-    <text x="52" y="68" textAnchor="middle" className="illu-threat-label">{ADAPT_LABELS.threat}</text>
-    <text x="52" y="121" textAnchor="middle" className="illu-id">{ADAPT_LABELS.aircraft[0].id}</text>
-    <text x="52" y="130" textAnchor="middle" className="illu-role" fill={PRIMARY}>{ADAPT_LABELS.aircraft[0].role}</text>
+    <text x="52" y="72" textAnchor="middle" className="illu-threat-label">{ADAPT_LABELS.threat}</text>
+    <text x="52" y="125" textAnchor="middle" className="illu-id">{ADAPT_LABELS.aircraft[0].id}</text>
+    <text x="52" y="138" textAnchor="middle" className="illu-role" fill={PRIMARY}>{ADAPT_LABELS.aircraft[0].role}</text>
 
     {/* the hand-over: the rest of the route goes to px4-3, which takes off and flies it */}
     <path d="M168 80 C196 80 214 90 234 106" className="illu-handover illu-fade" markerEnd="url(#illu-head)"/>
-    <text x="172" y="70" className="illu-handover-label illu-fade">{ADAPT_LABELS.handover}</text>
+    <text x="96" y="52" className="illu-handover-label illu-fade">{ADAPT_LABELS.handover}</text>
     <path d="M252 98 L292 58 L326 48" className="illu-route illu-route-taker"/>
     <path d="M292 58 m-2.5 -2.5 h5 v5 h-5 z" className="illu-waypoint illu-waypoint-taker"/>
     <ellipse cx="252" cy="126" rx="15" ry="4" className="illu-pad"/>
     <Aircraft symbol="illu-trinetra-arrow" x={252} y={112} angle={45} colour={STANDBY} hollow/>
-    <text x="252" y="141" textAnchor="middle" className="illu-id">{ADAPT_LABELS.aircraft[2].id}</text>
-    <text x="252" y="150" textAnchor="middle" className="illu-role" fill={STANDBY}>{ADAPT_LABELS.aircraft[2].role}</text>
+    <text x="272" y="115" className="illu-id">{ADAPT_LABELS.aircraft[2].id}</text>
+    <text x="272" y="129" className="illu-role" fill={STANDBY}>{ADAPT_LABELS.aircraft[2].role}</text>
 
     {/* px4-2, the decoy, keeps its own route */}
     <path d="M168 32 C196 38 232 34 266 31" className="illu-route illu-route-decoy"/>
     <Aircraft symbol="illu-trinetra-arrow" x={280} y={30} angle={88} colour={DECOY} size={20}/>
     <text x="298" y="29" className="illu-id">{ADAPT_LABELS.aircraft[1].id}</text>
-    <text x="298" y="38" className="illu-role" fill={DECOY}>{ADAPT_LABELS.aircraft[1].role}</text>
+    <text x="298" y="43" className="illu-role" fill={DECOY}>{ADAPT_LABELS.aircraft[1].role}</text>
 
     {/* the response is a button that a person presses */}
     <g className="illu-button">
-      <rect x="18" y="144" width="108" height="18" rx="2"/>
-      <text x="72" y="155.6" textAnchor="middle">{ADAPT_LABELS.button}</text>
+      <rect x="8" y="146" width="156" height="21" rx="2"/>
+      <text x="86" y="161" textAnchor="middle">{ADAPT_LABELS.button}</text>
     </g>
-    <text x="134" y="155.6" className="illu-decides">◂ {ADAPT_LABELS.decides}</text>
+    <text x="172" y="161" className="illu-decides">◂ {ADAPT_LABELS.decides}</text>
   </svg>
 }

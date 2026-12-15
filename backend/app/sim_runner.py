@@ -43,8 +43,8 @@ WSL_DEFAULT_PYTHON = "python3"
 SSH_DEFAULT_TOOLS_DIR = "/home/ubuntu/Trinetra_Mac/backend/tools"
 SSH_DEFAULT_PX4_ROOT = "/home/ubuntu/PX4-Autopilot"
 SSH_DEFAULT_PYTHON = "python3"
-LOCAL_DEFAULT_TOOLS_DIR = str(Path(__file__).resolve().parents[1] / "tools")
-LOCAL_DEFAULT_PX4_ROOT = str(Path.home() / "PX4-Autopilot")
+LOCAL_DEFAULT_TOOLS_DIR = (Path(__file__).resolve().parents[1] / "tools").as_posix()      # forward slashes on every system
+LOCAL_DEFAULT_PX4_ROOT = (Path.home() / "PX4-Autopilot").as_posix()
 
 PX4_BINARY_RELATIVE = "build/px4_sitl_default/bin/px4"
 _SSH_HOST = re.compile(r"^(?:[A-Za-z0-9._-]+@)?[A-Za-z0-9][A-Za-z0-9._-]*$")      # user@host, host, or an ~/.ssh/config alias; never an option
@@ -103,9 +103,15 @@ class SimSettings:
             "ssh": (SSH_DEFAULT_TOOLS_DIR, SSH_DEFAULT_PX4_ROOT, SSH_DEFAULT_PYTHON),
             "local": (LOCAL_DEFAULT_TOOLS_DIR, LOCAL_DEFAULT_PX4_ROOT, sys.executable or "python3"),
         }[backend]
-        tools_dir = _check_path("TRINETRA_SIM_TOOLS_DIR", get("TRINETRA_SIM_TOOLS_DIR") or defaults[0])
-        px4_root = _check_path("TRINETRA_PX4_ROOT", get("TRINETRA_PX4_ROOT") or defaults[1])
-        python = _check_path("TRINETRA_SIM_PYTHON", get("TRINETRA_SIM_PYTHON") or defaults[2])
+
+        def path_setting(name: str, default: str) -> str:
+            # Only what a person typed is checked. The built-in defaults are this program's own paths (argv entries, never shell
+            # text), and on Windows the running interpreter's path has backslashes that the check would refuse.
+            return _check_path(name, get(name)) if get(name) else default
+
+        tools_dir = path_setting("TRINETRA_SIM_TOOLS_DIR", defaults[0])
+        px4_root = path_setting("TRINETRA_PX4_ROOT", defaults[1])
+        python = path_setting("TRINETRA_SIM_PYTHON", defaults[2])
         gz_bin_dir = get("TRINETRA_GZ_BIN_DIR")
         if gz_bin_dir:
             _check_path("TRINETRA_GZ_BIN_DIR", gz_bin_dir)

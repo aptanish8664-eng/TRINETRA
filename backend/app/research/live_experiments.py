@@ -25,7 +25,7 @@ import numpy as np
 
 from ..persistence.database import (
     active_mission_executions, add_audit_event, experiment_results_available, get_attack_experiment, get_mission_execution, list_attack_experiments,
-    list_research_decisions, save_attack_experiment, save_experiment_result, update_experiment_result_payload,
+    list_research_decisions, operator_state_for, save_attack_experiment, save_experiment_result, update_experiment_result_payload,
 )
 from .attacks import ATTACK_SPECS, STATELESS_TYPES, AttackConfig, GpsStream, inject
 from .threat_data import HZ
@@ -40,7 +40,6 @@ REACTION_TIERS = ("Medium", "High", "Critical")      # the monitor "reacted" at 
 ALERT_TIERS = ("High", "Critical")
 HOLD_S = 30.0                                        # the monitor holds the strongest evidence of the last 30 s on screen
 FALSE_ALARM_GAP_S = 5.0                              # reactions closer together than this are one episode
-MAX_STORED_POINTS = 600                              # timeline points kept per aircraft in a run record
 SAMPLE_EVERY_S = 1.0
 NOISE_TABLE_S = 4000
 _NOOP = {"type": "offset", "start_s": 86_400.0, "duration_s": 1.0, "magnitude": 5.0}
@@ -384,9 +383,9 @@ def _episodes(points: list[tuple[float, float, str, bool]], inside: Callable[[fl
     return count
 
 
-def _downsample(points: list[tuple[float, float, str, bool]]) -> list[dict[str, Any]]:
-    step = max(1, int(np.ceil(len(points) / MAX_STORED_POINTS)))
-    return [{"t": t, "score": score, "tier": tier, "attacked": attacked} for t, score, tier, attacked in points[::step]]
+def _timeline(points: list[tuple[float, float, str, bool]]) -> list[dict[str, Any]]:
+    """Every sample of the flight is stored (one per second); the page thins them only to draw the chart."""
+    return [{"t": t, "score": score, "tier": tier, "attacked": attacked} for t, score, tier, attacked in points]
 
 
 def build_record(run: Run, experiment: ArmedExperiment, reason: str, ended_at: datetime) -> dict[str, Any]:
@@ -423,7 +422,7 @@ def build_record(run: Run, experiment: ArmedExperiment, reason: str, ended_at: d
         points = run.samples.get(aircraft, [])
         spans = windows.get(aircraft, [])
         false_alarms += _episodes(points, lambda t, spans=spans: any(start <= t <= end for start, end in spans))
-        series[aircraft] = _downsample(points)
+        series[aircraft] = _timeline(points)
     reached_attacks = [item for item in attacks if item["reached"]]
     outcome = ("no_attack" if not experiment.attacks else "not_reached" if not reached_attacks
                else "detected" if all(item["outcome"] == "detected" for item in reached_attacks)
@@ -443,7 +442,7 @@ def build_record(run: Run, experiment: ArmedExperiment, reason: str, ended_at: d
                    f"evidence of the last {HOLD_S:g} s, and latency is measured from the scheduled start of the attack to the first Medium-or-higher assessment.")
     caveats.append("The attack is applied to the monitor's software copy of the GPS stream; the aircraft kept flying on its real position.")
     decisions = []
-    for decision in list_research_decisions(200):
+    for decision in list_research_decisions(None, since=run.started_at.astimezone(timezone.utc).replace(tzinfo=None)):      # all of this flight's
         stamp = datetime.fromisoformat(decision["created_at"].replace("Z", "+00:00"))
         if run.started_at <= stamp <= ended_at:
             decisions.append({"at": decision["created_at"], "after_run_start_s": round((stamp - run.started_at).total_seconds(), 1), "aircraft_id": decision["aircraft_id"],
@@ -457,15 +456,17 @@ def build_record(run: Run, experiment: ArmedExperiment, reason: str, ended_at: d
 
 
 def _attack_story(run: Run, ended_at: datetime) -> list[dict[str, Any]]:
-    """The operator's attack story of the flight (what was seen, suggested, acknowledged and done), kept with the record. Empty if none was kept."""
+    """The operator's attack story of the flight (what was seen, suggested, acknowledged and done), kept with the record. Empty if none was kept.
+    Read from the database, which keeps every line (the live panel's copy in memory holds only the recent ones)."""
     try:
-        from ..operator_control import story_for
-    except Exception:  # the story is optional context; a record is never refused for lack of it
+        items = [row["data"] for row in operator_state_for(run.deployment_id) if row["kind"] == "story" and isinstance(row["data"], dict)]
+    except Exception:  # noqa: BLE001 - the story is optional context; a record is never refused for lack of it
+        LOGGER.exception("the run story of %s could not be read", run.deployment_id)
         return []
     start = run.started_at.isoformat().replace("+00:00", "Z")
     end = ended_at.isoformat().replace("+00:00", "Z")
     return [{"at": item.get("at"), "kind": item.get("kind"), "aircraft": item.get("aircraft_id"), "by": item.get("by"), "text": item.get("text")}
-            for item in story_for(run.deployment_id) if start <= str(item.get("at") or "") <= end]
+            for item in items if start <= str(item.get("at") or "") <= end]
 
 
 def close_run(execution_id: str, reason: str) -> list[dict[str, Any]]:

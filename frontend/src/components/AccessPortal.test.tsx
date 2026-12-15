@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { AccessPortal } from './AccessPortal'
-import { api } from '../services/api'
+import { api, ApiError } from '../services/api'
 
-vi.mock('../services/api', () => ({
+vi.mock('../services/api', async importOriginal => ({
+  ...(await importOriginal<typeof import('../services/api')>()),
   api: {
     register: vi.fn(),
-    registrationStatus: vi.fn(),
     login: vi.fn(),
     generalUsers: vi.fn(),
     pendingScenarioApprovals: vi.fn(),
@@ -28,52 +28,54 @@ vi.mock('framer-motion', () => ({
 
 const apiMock = vi.mocked(api)
 
-describe('registration receipt and status', () => {
+describe('registration without a role or an ID', () => {
+  const props = { onPageChange: vi.fn(), onExit: vi.fn(), onAuthenticated: vi.fn(), apiReady: true, streamConnected: false, hasActiveRun: false }
   beforeEach(() => {
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })))
-    apiMock.register.mockResolvedValue({ application_id: 'application-123', status: 'PENDING' })
-    apiMock.registrationStatus.mockResolvedValue({
-      application_id: 'application-123',
-      status: 'PENDING',
-      rejection_message: null,
-      assigned_role: null,
-    })
+    apiMock.register.mockResolvedValue({ status: 'PENDING' })
   })
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks() })
 
-  afterEach(() => {
-    cleanup()
-    vi.unstubAllGlobals()
-    vi.clearAllMocks()
-  })
-
-  it('shows the issued application ID and lets the applicant check its status', async () => {
-    render(<AccessPortal
-      page="register"
-      onPageChange={vi.fn()}
-      onExit={vi.fn()}
-      onAuthenticated={vi.fn()}
-      userSession={null}
-      apiReady={true}
-      streamConnected={false}
-      hasActiveRun={false}
-    />)
-
+  const fill = () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Full name' }), { target: { value: 'Vanashree' } })
     fireEvent.change(screen.getByRole('textbox', { name: 'Username' }), { target: { value: 'TRINETRA-OPERATOR' } })
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'StrongPassword123' } })
     fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'StrongPassword123' } })
+  }
+
+  it('has no role field or role list, and no registration ID or status lookup', () => {
+    const view = render(<AccessPortal page="register" userSession={null} {...props}/>)
+    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(screen.queryByText(/requested role/i)).toBeNull()
+    expect(view.container.textContent).not.toMatch(/OPERATOR|ROLE 0|registration ID|registration status/i)
+    expect(screen.queryByRole('button', { name: 'CHECK' })).toBeNull()
+    for (const label of ['Full name', 'Username', 'Email address', 'Registration justification']) expect(screen.getByRole('textbox', { name: label })).toBeTruthy()
+  })
+
+  it('sends no role, and confirms that the request was sent and that sign-in follows approval', async () => {
+    render(<AccessPortal page="register" userSession={null} {...props}/>)
+    fill()
     fireEvent.click(screen.getByRole('button', { name: /SUBMIT REGISTRATION/ }))
+    expect(await screen.findByText('Your request has been sent.')).toBeTruthy()
+    expect(screen.getByText('A General will review it. You can sign in once a General approves it.')).toBeTruthy()
+    expect(Object.keys(apiMock.register.mock.calls[0][0]).sort()).toEqual(['email', 'full_name', 'justification', 'password', 'username'])
+    fireEvent.click(screen.getByRole('button', { name: /GO TO SIGN IN/ }))
+    expect(props.onPageChange).toHaveBeenCalledWith('login')
+  })
 
-    expect(await screen.findByText('application-123')).toBeTruthy()
-    expect(apiMock.register).toHaveBeenCalledWith(expect.objectContaining({ email: null }))
-    expect(screen.getByText('YOUR REGISTRATION ID')).toBeTruthy()
-    expect(screen.getByText(/STATUS:/).textContent).toContain('PENDING')
-    expect((screen.getByRole('textbox', { name: 'Application ID' }) as HTMLInputElement).value).toBe('application-123')
-    expect(apiMock.registrationStatus).not.toHaveBeenCalled()
-
-    fireEvent.click(screen.getByRole('button', { name: 'CHECK' }))
-    await waitFor(() => expect(apiMock.registrationStatus).toHaveBeenCalledWith('application-123'))
-    expect(await screen.findByText(/STATUS:/)).toBeTruthy()
+  it.each([
+    ['account_pending', 'Your registration request is waiting for approval by a General. You can sign in once it is approved.', 'is-pending'],
+    ['account_rejected', 'Your registration request was rejected.', 'is-rejected'],
+  ])('on sign-in, %s is said plainly and not treated as a wrong password', async (code, message, style) => {
+    apiMock.login.mockRejectedValue(new ApiError(message, 403, { code, message }))
+    render(<AccessPortal page="login" userSession={null} {...props}/>)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Username' }), { target: { value: 'newperson' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'StrongPassword123' } })
+    fireEvent.click(screen.getAllByRole('button', { name: /SIGN IN/ }).pop()!)
+    const said = await screen.findByText(message)
+    expect(said.className).toContain(style)
+    expect(said.className).not.toContain('is-error')
+    expect(screen.queryByText('CHECK DETAILS')).toBeNull()
   })
 })
 

@@ -218,16 +218,18 @@ def test_a_storage_failure_never_breaks_the_control(monkeypatch):
     assert event["text"] == "still recorded in memory" and operator_control.story_for("dep-restart-3")[-1]["text"] == "still recorded in memory"
 
 
-def test_the_story_kept_in_the_database_is_trimmed_to_the_newest_items():
+def test_every_story_line_is_kept_in_the_database_and_only_the_newest_are_held_in_memory():
     from app import operator_control, operator_state
     from app.persistence import database
     dep = "dep-restart-4"
-    for index in range(database.STORY_KEEP + 25):
+    count = operator_control.STORY_MAX + 45                        # more than the old per-mission limit of 300
+    for index in range(count):
         operator_control.story_add(dep, "note", f"event {index}")
     _simulate_restart()
-    texts = [item["text"] for item in operator_control.story_for(dep)]
-    assert len(texts) == min(database.STORY_KEEP, operator_control.STORY_MAX) and texts[-1] == f"event {database.STORY_KEEP + 24}"
-
+    held = [item["text"] for item in operator_control.story_for(dep)]
+    assert len(held) == operator_control.STORY_MAX and held[0] == "event 45" and held[-1] == f"event {count - 1}"
+    stored = [row["data"]["text"] for row in database.operator_state_for(dep) if row["kind"] == "story"]
+    assert stored == [f"event {index}" for index in range(count)]
 
 
 def test_a_standby_outside_the_plan_is_a_ready_taker_and_one_already_covering_another_aircraft_is_not(monkeypatch):

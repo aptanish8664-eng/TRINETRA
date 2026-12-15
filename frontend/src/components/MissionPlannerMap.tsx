@@ -535,7 +535,7 @@ export function MissionPlannerMap({
           },
           label: {
             text: `${assignment.uav_id} ${label}`,
-            font: '10px sans-serif',
+            font: '12px sans-serif',
             fillColor: Cesium.Color.WHITE,
             outlineColor: Cesium.Color.fromCssColorString('#07111d'),
             outlineWidth: 3,

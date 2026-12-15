@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
-from sqlalchemy import Boolean, CheckConstraint, case, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine, delete, event, func, inspect, select, update
+from sqlalchemy import Boolean, CheckConstraint, case, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, create_engine, delete, event, func, inspect, select, update
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 
@@ -358,6 +358,8 @@ class FlightTrackSampleRecord(Base):
     """Where each aircraft really flew: one position per second while its run is active (PX4 GLOBAL_POSITION_INT as received), written in batches.
     The source of the flown paths of a mission replay. Simulation only (PX4 SITL)."""
     __tablename__ = "flight_track_samples"
+    # One run's samples in time order: what a replay reads. Without it every replay sorts the whole table as recordings pile up.
+    __table_args__ = (Index("ix_flight_track_samples_execution_id_sampled_at", "execution_id", "sampled_at"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     execution_id: Mapped[str] = mapped_column(ForeignKey("mission_executions.id", ondelete="CASCADE"), index=True)
     deployment_id: Mapped[str] = mapped_column(String(64), index=True)
@@ -454,6 +456,9 @@ def initialize_database() -> None:
             "`python -m app.migrations.rebuild_two_role_schema` before starting the backend."
         )
     Base.metadata.create_all(engine)
+    # create_all never adds an index to a table that already exists: add newer ones to older databases (nothing is rewritten or lost).
+    for index in FlightTrackSampleRecord.__table__.indexes:
+        index.create(engine, checkfirst=True)
 
 
 if os.environ.get("TRINETRA_SKIP_SCHEMA_INIT") != "1":
@@ -480,19 +485,13 @@ def add_audit_event(
         session.commit()
 
 
-STORY_KEEP = 300
-
-
 def operator_state_put(deployment_id: str, kind: str, key: str, data: dict, *, replace: bool) -> None:
-    """Store one item. `replace` keeps a single row per (deployment, kind, key); the story is appended and trimmed to the newest STORY_KEEP rows per deployment."""
+    """Store one item. `replace` keeps a single row per (deployment, kind, key); the story is appended and kept for good (never trimmed)."""
     with SessionLocal() as session:
         begin_write_transaction(session)
         if replace:
             session.execute(delete(OperatorStateRecord).where(OperatorStateRecord.deployment_id == deployment_id, OperatorStateRecord.kind == kind, OperatorStateRecord.key == key))
         session.add(OperatorStateRecord(deployment_id=deployment_id, kind=kind, key=key, data_json=json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)))
-        if kind == "story":
-            newest = select(OperatorStateRecord.id).where(OperatorStateRecord.deployment_id == deployment_id, OperatorStateRecord.kind == "story").order_by(OperatorStateRecord.id.desc()).limit(STORY_KEEP)
-            session.execute(delete(OperatorStateRecord).where(OperatorStateRecord.deployment_id == deployment_id, OperatorStateRecord.kind == "story", OperatorStateRecord.id.not_in(newest)))
         session.commit()
 
 
@@ -510,10 +509,15 @@ def operator_state_for(deployment_id: str) -> list[dict]:
         return [{"deployment_id": row.deployment_id, "kind": row.kind, "key": row.key, "data": json.loads(row.data_json)} for row in rows]
 
 
-def operator_state_load() -> list[dict]:
-    """Every stored item, oldest first: {deployment_id, kind, key, data}."""
+def operator_state_load(story_recent: int) -> list[dict]:
+    """What a restarted server takes back into memory, oldest first: {deployment_id, kind, key, data}. Only the newest `story_recent` story lines of
+    each deployment are loaded (the live panel shows recent ones); every line stays in the database, and replays and run records read it there."""
     with SessionLocal() as session:
-        rows = session.scalars(select(OperatorStateRecord).order_by(OperatorStateRecord.id)).all()
+        rows = list(session.scalars(select(OperatorStateRecord).where(OperatorStateRecord.kind != "story")).all())
+        for deployment_id in session.scalars(select(OperatorStateRecord.deployment_id).where(OperatorStateRecord.kind == "story").distinct()).all():
+            rows += session.scalars(select(OperatorStateRecord).where(OperatorStateRecord.deployment_id == deployment_id, OperatorStateRecord.kind == "story")
+                                    .order_by(OperatorStateRecord.id.desc()).limit(story_recent)).all()
+        rows.sort(key=lambda row: row.id)
         return [{"deployment_id": row.deployment_id, "kind": row.kind, "key": row.key, "data": json.loads(row.data_json)} for row in rows]
 
 
@@ -1057,6 +1061,13 @@ def list_my_scenario_approval_requests(user_id: str) -> list[dict]:
     return [all_requests[request_id] for request_id in request_ids if request_id in all_requests]
 
 
+FLOWN_SCENARIO_KEPT = "This scenario has been flown. Flight recordings are kept for good, so it cannot be deleted."
+
+
+def _has_runs(session, scenario_id: str) -> bool:
+    return session.scalar(select(MissionExecutionRecord.id).where(MissionExecutionRecord.scenario_id == scenario_id).limit(1)) is not None
+
+
 def delete_draft_scenario(scenario_id: str, user_id: str) -> bool:
     with SessionLocal() as session:
         begin_write_transaction(session)
@@ -1071,6 +1082,8 @@ def delete_draft_scenario(scenario_id: str, user_id: str) -> bool:
         )
         if approval_exists:
             raise ValueError("Submitted scenarios cannot be deleted")
+        if _has_runs(session, scenario_id):
+            raise ValueError(FLOWN_SCENARIO_KEPT)
         session.execute(delete(ScenarioVersionRecord).where(ScenarioVersionRecord.scenario_id == scenario_id))
         session.delete(scenario)
         session.commit()
@@ -1511,14 +1524,14 @@ def experiment_result_counts(experiment_ids: list[str]) -> dict[str, int]:
         return {experiment_id: int(count) for experiment_id, count in rows}
 
 
-def list_experiment_results(owner_user_id: str, include_all: bool = False, limit: int = 200) -> list[dict]:
+def list_experiment_results(owner_user_id: str, include_all: bool = False) -> list[dict]:
     if not experiment_results_available():
         return []
     with SessionLocal() as session:
         query = select(ExperimentResultRecord)
         if not include_all:
             query = query.where(ExperimentResultRecord.owner_user_id == owner_user_id)
-        return [_result_view(row) for row in session.scalars(query.order_by(ExperimentResultRecord.created_at.desc()).limit(limit))]
+        return [_result_view(row) for row in session.scalars(query.order_by(ExperimentResultRecord.created_at.desc()))]
 
 
 def _decision_view(record: ResearchDecisionRecord) -> dict:
@@ -1544,9 +1557,12 @@ def record_research_decision(user_id: str, username: str, aircraft_id: str, acti
         return _decision_view(record)
 
 
-def list_research_decisions(limit: int = 50) -> list[dict]:
+def list_research_decisions(limit: Optional[int] = 50, *, since: Optional[datetime] = None) -> list[dict]:
     with SessionLocal() as session:
-        rows = session.scalars(select(ResearchDecisionRecord).order_by(ResearchDecisionRecord.created_at.desc()).limit(limit)).all()
+        query = select(ResearchDecisionRecord).order_by(ResearchDecisionRecord.created_at.desc())
+        if since is not None:
+            query = query.where(ResearchDecisionRecord.created_at >= since)
+        rows = session.scalars(query.limit(limit)).all()
         return [_decision_view(row) for row in rows]
 
 
@@ -1676,7 +1692,8 @@ def add_mission_execution_events(execution_id: str, events: list[dict]) -> int:
     return stored
 
 
-def list_mission_execution_events(execution_id: str, *, after_id: int = 0, limit: int = 500) -> list[dict]:
+def list_mission_execution_events(execution_id: str, *, after_id: int = 0, limit: Optional[int] = 500) -> list[dict]:
+    """Events after `after_id`, oldest first. The live panel pages with after_id; `limit=None` returns all of them (replay)."""
     with SessionLocal() as session:
         records = session.scalars(select(MissionExecutionEventRecord).where(
             MissionExecutionEventRecord.execution_id == execution_id, MissionExecutionEventRecord.id > after_id)
@@ -1698,12 +1715,19 @@ def add_flight_track_samples(rows: list[dict]) -> int:
     return len(rows)
 
 
-def flight_track_samples(deployment_id: str, limit: int = 200_000) -> list[dict]:
+def flight_track_samples(deployment_id: str, execution_ids: Optional[list[str]] = None) -> list[dict]:
+    """Every recorded position of a deployment (or of the given runs of it), oldest first. Nothing is capped: the page thins them only to draw."""
+    sample = FlightTrackSampleRecord
+    columns = select(sample.execution_id, sample.aircraft_id, sample.sampled_at, sample.latitude, sample.longitude, sample.relative_altitude_m, sample.armed, sample.id)
     with SessionLocal() as session:
-        rows = session.scalars(select(FlightTrackSampleRecord).where(FlightTrackSampleRecord.deployment_id == deployment_id)
-                               .order_by(FlightTrackSampleRecord.sampled_at, FlightTrackSampleRecord.id).limit(limit)).all()
-        return [{"execution_id": row.execution_id, "aircraft_id": row.aircraft_id, "at": row.sampled_at.isoformat() + "Z", "latitude": row.latitude,
-                 "longitude": row.longitude, "relative_altitude_m": row.relative_altitude_m, "armed": row.armed} for row in rows]
+        if execution_ids is None:
+            rows = session.execute(columns.where(sample.deployment_id == deployment_id)).all()
+        else:
+            rows = [row for execution_id in execution_ids
+                    for row in session.execute(columns.where(sample.execution_id == execution_id).order_by(sample.sampled_at)).all()]
+    rows.sort(key=lambda row: (row.sampled_at, row.id))
+    return [{"execution_id": row.execution_id, "aircraft_id": row.aircraft_id, "at": row.sampled_at.isoformat() + "Z", "latitude": row.latitude,
+             "longitude": row.longitude, "relative_altitude_m": row.relative_altitude_m, "armed": row.armed} for row in rows]
 
 
 def flight_track_counts_by_execution(execution_ids: list[str]) -> dict[str, int]:
@@ -1723,36 +1747,47 @@ def all_mission_executions(deployment_id: str) -> list[dict]:
         return [_execution_view(row) for row in rows]
 
 
-def flown_deployments(user_id: str, *, include_all: bool = False, limit: int = 100) -> list[dict]:
-    """Deployments that have at least one run, newest flight first, with the window of their runs. Visibility follows the scenario owner."""
+def flown_runs(user_id: str, *, include_all: bool = False) -> list[dict]:
+    """Every mission run the user may see, with what the replay picker shows about its mission. Visibility follows the scenario owner.
+    No limit: every run ever made stays reachable (the picker pages the result, not this query)."""
+    run = MissionExecutionRecord
+    query = (select(run.id, run.deployment_id, run.aircraft_id, run.state, run.created_at, run.finished_at,
+                    MissionDeploymentRecord.created_at.label("deployed_at"), ScenarioRecord.title, ScenarioVersionRecord.version_number)
+             .join(MissionDeploymentRecord, MissionDeploymentRecord.id == run.deployment_id)
+             .join(ScenarioRecord, ScenarioRecord.id == MissionDeploymentRecord.scenario_id)
+             .join(ScenarioVersionRecord, ScenarioVersionRecord.id == MissionDeploymentRecord.scenario_version_id, isouter=True))
+    if not include_all:
+        query = query.where(ScenarioRecord.owner_user_id == user_id)
     with SessionLocal() as session:
-        query = (select(MissionDeploymentRecord, func.min(MissionExecutionRecord.created_at), func.max(MissionExecutionRecord.finished_at),
-                        func.count(MissionExecutionRecord.id), func.sum(case((MissionExecutionRecord.finished_at.is_(None), 1), else_=0)))
-                 .join(MissionExecutionRecord, MissionExecutionRecord.deployment_id == MissionDeploymentRecord.id)
-                 .join(ScenarioRecord, ScenarioRecord.id == MissionDeploymentRecord.scenario_id)
-                 .group_by(MissionDeploymentRecord.id))
-        if not include_all:
-            query = query.where(ScenarioRecord.owner_user_id == user_id)
-        rows = session.execute(query.order_by(func.min(MissionExecutionRecord.created_at).desc()).limit(limit)).all()
-        return [{**_deployment_view(record), "first_run_at": first.isoformat() + "Z", "last_finished_at": last.isoformat() + "Z" if last else None,
-                 "runs": int(count), "active_runs": int(active or 0)} for record, first, last, count, active in rows]
+        rows = session.execute(query.order_by(run.created_at)).all()
+        # the name the mission was flown under is in its stored plan, which is large: read it once per mission, not once per aircraft run
+        stored = session.execute(select(MissionDeploymentRecord.id, MissionDeploymentRecord.payload_json)
+                                 .where(MissionDeploymentRecord.id.in_(select(run.deployment_id))))
+        titles = {deployment_id: json.loads(payload).get("scenario_title") for deployment_id, payload in stored}
+    out = []
+    for row in rows:
+        out.append({"id": row.id, "deployment_id": row.deployment_id, "aircraft_id": row.aircraft_id, "state": row.state,
+                    "created_at": row.created_at.isoformat() + "Z", "finished_at": row.finished_at.isoformat() + "Z" if row.finished_at else None,
+                    "active": row.finished_at is None, "title": titles.get(row.deployment_id) or row.title, "version": row.version_number,
+                    "deployed_at": row.deployed_at.isoformat() + "Z"})
+    return out
 
 
-def audit_events_between(start: datetime, end: datetime, *, event_types: tuple[str, ...], limit: int = 2000) -> list[dict]:
+def audit_events_between(start: datetime, end: datetime, *, event_types: tuple[str, ...]) -> list[dict]:
     """Audit entries of the given types in [start, end] (naive UTC), oldest first. The audit log has no deployment column: callers filter by aircraft and metadata."""
     with SessionLocal() as session:
         rows = session.scalars(select(AuditLogRecord).where(AuditLogRecord.created_at >= start, AuditLogRecord.created_at <= end,
-                                                            AuditLogRecord.event_type.in_(event_types)).order_by(AuditLogRecord.created_at).limit(limit)).all()
+                                                            AuditLogRecord.event_type.in_(event_types)).order_by(AuditLogRecord.created_at)).all()
         return [{"id": row.id, "event_type": row.event_type, "outcome": row.outcome, "reason": row.reason, "actor_name": row.actor_name, "target_type": row.target_type,
                  "target_id": row.target_id, "metadata": json.loads(row.metadata_json or "{}"), "at": row.created_at.isoformat() + "Z"} for row in rows]
 
 
-def experiment_results_between(start: datetime, end: datetime, limit: int = 200) -> list[dict]:
+def experiment_results_between(start: datetime, end: datetime) -> list[dict]:
     if not experiment_results_available():
         return []
     with SessionLocal() as session:
         rows = session.scalars(select(ExperimentResultRecord).where(ExperimentResultRecord.created_at >= start, ExperimentResultRecord.created_at <= end)
-                               .order_by(ExperimentResultRecord.created_at).limit(limit)).all()
+                               .order_by(ExperimentResultRecord.created_at)).all()
         return [_result_view(row) for row in rows]
 
 
@@ -1831,6 +1866,8 @@ def scenario_delete_preview(scenario_id: str) -> dict | None:
         active = [e for e in children["executions"] if e.finished_at is None]
         if active:
             blockers.append({"code": "execution_active", "message": f"A flight of this scenario is still active ({active[0].state} on {active[0].aircraft_id}). Abort it and wait until it is final first."})
+        if children["executions"]:
+            blockers.append({"code": "has_recorded_flights", "message": FLOWN_SCENARIO_KEPT})
         for owner_scope, label in ((None, "Mission Control shows it"), (scenario.owner_user_id, "Mission Control shows it for its owner")):
             query = select(MissionDeploymentRecord).join(ScenarioRecord, MissionDeploymentRecord.scenario_id == ScenarioRecord.id)
             if owner_scope:
@@ -1881,10 +1918,11 @@ def scenario_export(scenario_id: str) -> dict | None:
 
 
 def delete_scenario_cascade(scenario_id: str, *, delete_results: bool) -> dict:
-    """GENERAL delete of a whole scenario in ONE transaction. Raises ValueError (with the blocker text) while it is active or pinned.
+    """GENERAL delete of a whole scenario in ONE transaction. Raises ValueError (with the blocker text) if it was ever flown, or while it is pinned.
 
-    Deletes events, executions, deployments, experiments, approvals, intents, versions and the scenario. Experiment results are kept and marked as coming
-    from a deleted experiment unless `delete_results`. Returns what was deleted, with counts and a hash of the exported content.
+    A flown scenario is never deleted (its runs, events and recorded tracks are kept for good). Otherwise deletes deployments, experiments, approvals,
+    intents, versions and the scenario. Experiment results are kept and marked as coming from a deleted experiment unless `delete_results`. Returns what
+    was deleted, with counts and a hash of the exported content.
     """
     export = scenario_export(scenario_id)
     preview = scenario_delete_preview(scenario_id)
@@ -1897,11 +1935,9 @@ def delete_scenario_cascade(scenario_id: str, *, delete_results: bool) -> dict:
         begin_write_transaction(session)
         children = _scenario_children(session, scenario_id)
         now = utcnow_naive()
-        execution_ids = [e.id for e in children["executions"]]
+        if children["executions"]:                                   # a run started since the preview: nothing is deleted
+            raise ValueError(FLOWN_SCENARIO_KEPT)
         version_ids = [v.id for v in children["versions"]]
-        if execution_ids:
-            session.execute(delete(MissionExecutionEventRecord).where(MissionExecutionEventRecord.execution_id.in_(execution_ids)))
-        session.execute(delete(MissionExecutionRecord).where(MissionExecutionRecord.scenario_id == scenario_id))
         session.execute(delete(MissionDeploymentRecord).where(MissionDeploymentRecord.scenario_id == scenario_id))
         result_ids = [r.id for r in children["results"]]
         if result_ids and delete_results:

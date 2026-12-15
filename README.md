@@ -89,6 +89,19 @@ The frontend (`frontend/src/`) has these pages: Overview, Mission Control, Quick
 
 To install PX4 and Gazebo, follow [docs/PX4_SETUP.md](docs/PX4_SETUP.md). The website, planning and tests work without the simulator.
 
+## First run
+
+1. Pull the repository (`git pull`, or clone it).
+2. Install the backend and frontend packages: steps 1 and 2 of [Setup](#setup-first-time) below. For attack detection, also train the threat model (step 4 there).
+3. Start the backend and the frontend, as under [Run](#run).
+4. On the same computer, open http://127.0.0.1:5173 and go to Sign in.
+5. On the **First-time setup** panel, choose the password (12 to 128 characters) for **TRINETRA-GENERAL**. The username is fixed. You are signed in, and the sample missions and Attack Lab data in [backend/seed](backend/seed/README.md) are loaded.
+6. Other people then register from the sign-in page, and the General approves them.
+
+Setup works **only once**, and **only from the computer that runs the backend**. It does not exist once any account exists.
+
+If you already have a `backend/trinetra.db` with users in it, the panel is not shown. To start fresh, stop the backend and delete that file once (with `trinetra.db-wal` and `trinetra.db-shm` if present). This erases everything in it, so keep a copy if it matters.
+
 ## Setup (first time)
 
 All commands are PowerShell. Run each block **from the folder named above it**.
@@ -106,13 +119,11 @@ py -3.9 -m venv .venv
 npm.cmd ci
 ```
 
-**3. First account**, from `D:\TRINETRA\backend`. It creates the database, asks for a password with hidden input (12 to 128 characters), and works only while there are no users:
+**3. First account:** nothing to run here. The sign-in screen asks for it, see [First run](#first-run). Where that screen is refused (for example the backend runs in Docker), create the account from `D:\TRINETRA\backend` instead. This asks for a password with hidden input and loads no sample data:
 
 ```powershell
 ..\.venv\Scripts\python.exe -m app.provision_general --username trinetra-general --full-name "TRINETRA General"
 ```
-
-Operators register from the sign-in page, and a General approves them.
 
 **4. Train the threat model**, from `D:\TRINETRA\backend`. The model file is not stored in Git, so a fresh clone has no detector until you do this. It took about 6 minutes on the test laptop:
 
@@ -158,7 +169,7 @@ npm.cmd run dev
 
 Open **http://127.0.0.1:5173** and sign in.
 
-**Load the J&K missions** (once), in a third terminal from `D:\TRINETRA\backend`, with the backend running. The seed script reads the account from environment variables, so this block asks for the `trinetra-general` password with hidden input and clears it afterwards:
+**Load the J&K missions** (only if the sample data was not loaded; running it on top duplicates them), in a third terminal from `D:\TRINETRA\backend`, with the backend running. The seed script reads the account from environment variables, so this block asks for the `trinetra-general` password with hidden input and clears it afterwards:
 
 ```powershell
 $secure = Read-Host "Password for trinetra-general" -AsSecureString
@@ -202,11 +213,7 @@ From `~/Trinetra_Mac` (Homebrew Python 3.12 and Node 22.12 or newer):
 (cd frontend && npm ci)
 ```
 
-First account (hidden password prompt; works only while there are no users), from `backend`:
-
-```zsh
-../.venv/bin/python -m app.provision_general --username trinetra-general --full-name "TRINETRA General"
-```
+First account: nothing to run. Start both parts (below) and use the First-time setup panel, see [First run](#first-run).
 
 Run, each in its own terminal:
 
@@ -215,7 +222,7 @@ cd backend && ../.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --por
 cd frontend && npm run dev                                   # then open http://127.0.0.1:5173
 ```
 
-Load the J&K missions once, from `backend`, with the backend running (the password is read hidden and removed afterwards):
+Only if the sample data was not loaded: load the J&K missions once, from `backend`, with the backend running (the password is read hidden and removed afterwards):
 
 ```zsh
 export TRINETRA_SEED_USER=trinetra-general

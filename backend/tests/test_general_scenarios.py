@@ -8,7 +8,8 @@ from sqlalchemy import select
 
 from app.mission_planning.quick import plan_fingerprint
 from app.mission_planning.schemas import MissionPlan
-from app.persistence.database import AuditLogRecord, ExperimentResultRecord, AttackExperimentRecord, SessionLocal, utcnow_naive
+from app.persistence.database import (AuditLogRecord, ExperimentResultRecord, AttackExperimentRecord, SessionLocal, add_flight_track_samples,
+                                      flight_track_samples, utcnow_naive)
 import test_mission_execution_api as exec_api
 from test_mission_execution_api import deployed, sim, start  # noqa: F401  (sim is a fixture)
 from test_mission_workflow_e2e import body as plan_body, complete_plan, flight  # noqa: F401
@@ -109,29 +110,49 @@ def _audit(action):
         return [json.loads(item.metadata_json) if getattr(item, "metadata_json", None) else None for item in session.scalars(select(AuditLogRecord).where(AuditLogRecord.event_type == action)).all()]
 
 
-def test_delete_is_refused_while_a_flight_is_active_then_while_pinned_then_cascades_with_counts(general_client, sim):
-    client, user = general_client
-    first_id, first_version, first_deployment = deployed(client, title="First")
-    execution_id = start(client, first_deployment).json()["id"]
-    sim.fly()
-    _experiment_with_result(first_id, first_version, user.id)
-    preview = client.get(f"/api/general/scenarios/{first_id}/delete-preview").json()
-    assert [b["code"] for b in preview["blockers"]] == ["execution_active", "pinned_in_mission_control"]
-    refused = client.post(f"/api/general/scenarios/{first_id}/delete", json={"confirm_name": "First"})
-    assert refused.status_code == 409 and refused.json()["detail"]["code"] == "delete_blocked" and "Abort" in refused.json()["detail"]["message"]
+def _finish(client, sim, execution_id):
     assert client.post(f"/api/mission-control/executions/{execution_id}/abort").status_code == 200
     sim.advance(3)
     sim.runs[0]["fake"].armed = False
     sim.advance(3)
     assert client.get(f"/api/mission-control/executions/{execution_id}").json()["active"] is False
-    # final, but Mission Control still shows this deployment (the newest): refused with the reason
+
+
+def test_a_flown_scenario_is_never_deleted_so_its_recordings_are_kept(general_client, sim):
+    client, _user = general_client
+    first_id, _version, first_deployment = deployed(client, title="First")
+    execution_id = start(client, first_deployment).json()["id"]
+    sim.fly()
+    add_flight_track_samples([{"execution_id": execution_id, "deployment_id": first_deployment, "aircraft_id": "px4-1", "sampled_at": utcnow_naive(),
+                               "latitude": 34.0, "longitude": 74.0, "relative_altitude_m": 40.0, "armed": True}])
+    preview = client.get(f"/api/general/scenarios/{first_id}/delete-preview").json()
+    assert [b["code"] for b in preview["blockers"]] == ["execution_active", "has_recorded_flights", "pinned_in_mission_control"]
+    refused = client.post(f"/api/general/scenarios/{first_id}/delete", json={"confirm_name": "First"})
+    assert refused.status_code == 409 and refused.json()["detail"]["code"] == "delete_blocked" and "Abort" in refused.json()["detail"]["message"]
+    _finish(client, sim, execution_id)
+    deployed(client, title="Second")                                  # no longer pinned either: still refused, because it has been flown
+    preview = client.get(f"/api/general/scenarios/{first_id}/delete-preview").json()
+    assert [b["code"] for b in preview["blockers"]] == ["has_recorded_flights"] and "kept for good" in preview["blockers"][0]["message"]
+    refused = client.post(f"/api/general/scenarios/{first_id}/delete", json={"confirm_name": "First"})
+    assert refused.status_code == 409 and "kept for good" in refused.json()["detail"]["message"]
+    owner = client.delete(f"/api/scenarios/{first_id}")                # the owner's draft delete must not take the recordings either
+    assert owner.status_code == 409 and "kept for good" in owner.json()["detail"]
+    assert client.get(f"/api/scenarios/{first_id}").status_code == 200
+    assert client.get(f"/api/mission-control/executions/{execution_id}").status_code == 200
+    assert len(flight_track_samples(first_deployment)) == 1
+
+
+def test_delete_of_an_unflown_scenario_is_refused_while_pinned_then_cascades_with_counts(general_client, flight):
+    client, user = general_client
+    first_id, first_version, _deployment = deployed(client, title="First")
+    _experiment_with_result(first_id, first_version, user.id)
     pinned = client.get(f"/api/general/scenarios/{first_id}/delete-preview").json()
     assert [b["code"] for b in pinned["blockers"]] == ["pinned_in_mission_control"] and "Mission Control" in pinned["blockers"][0]["message"]
     # deploy another mission; now the first can go
     deployed(client, title="Second")
     ready = client.get(f"/api/general/scenarios/{first_id}/delete-preview").json()
-    assert ready["blockers"] == [] and ready["counts"]["versions"] == 1 and ready["counts"]["deployments"] == 1 and ready["counts"]["executions"] == 1
-    assert ready["counts"]["execution_events"] > 3 and ready["counts"]["experiments"] == 1 and ready["counts"]["experiment_results"] == 1
+    assert ready["blockers"] == [] and ready["counts"]["versions"] == 1 and ready["counts"]["deployments"] == 1 and ready["counts"]["executions"] == 0
+    assert ready["counts"]["experiments"] == 1 and ready["counts"]["experiment_results"] == 1
     wrong = client.post(f"/api/general/scenarios/{first_id}/delete", json={"confirm_name": "first"})
     assert wrong.status_code == 422 and wrong.json()["detail"]["code"] == "name_mismatch"
     done = client.post(f"/api/general/scenarios/{first_id}/delete", json={"confirm_name": "First"})

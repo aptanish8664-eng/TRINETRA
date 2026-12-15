@@ -28,7 +28,7 @@
 
 /* labels of fields and figures */
 .mc-dashboard :is(.mc-field, .mc-counts dt, .mc-drawer-grid dt, .mc-threat-stat small, .threat-controls label, .threat-values dt) {
-  font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-semibold); letter-spacing: .02em; color: var(--text-3);
+  font-family: var(--font-sans); font-size: var(--fs-small); font-weight: var(--fw-semibold); letter-spacing: .02em; color: var(--text-3);
 }
 .mc-dashboard .mc-field select { font-size: var(--fs-label); }
 .mc-dashboard .mc-drawer-grid dd { font-size: var(--fs-label); }
@@ -36,7 +36,7 @@
 /* controls: sans, bold, small caps; still compact enough for the toolbars at 1280 px */
 .mc-dashboard :is(.mc-map-toolbar button, .mc-toggle, .mc-control-group > button, .mc-exec-controls button, .mc-exec-ground button, .mc-alert-list button,
   .mc-deploy-notice button, .mc-link, .mc-story-toggle, .mc-alerts-toggle, .mc-sound-test, .threat-options button, .threat-waiting button, .threat-hide) {
-  font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: .04em; line-height: 1.25;
+  font-family: var(--font-sans); font-size: var(--fs-small); font-weight: var(--fw-bold); letter-spacing: .04em; line-height: 1.25;
 }
 .mc-dashboard .mc-toggle { font-weight: var(--fw-medium); letter-spacing: normal; text-transform: none; }
 .mc-dashboard .mc-follow-select { font-family: var(--font-sans); font-size: var(--fs-help); letter-spacing: normal; }
@@ -48,7 +48,7 @@
   font-size: var(--fs-xs); letter-spacing: .02em;
 }
 .mc-dashboard :is(.mc-legend, .threat-labels) { font-size: var(--fs-xs); }
-.mc-dashboard .mc-tcard-chip, .mc-dashboard .mc-threat-tag { font-size: 11px; }
+.mc-dashboard .mc-tcard-chip, .mc-dashboard .mc-threat-tag { font-size: var(--fs-caption); }
 .mc-dashboard .mc-beacon-tip { font-family: var(--font-sans); font-size: var(--fs-help); }
 
 /* notices, the alert-sound control and the captions drawn over the map (HTML overlays; the map itself is unchanged) */
@@ -56,6 +56,6 @@
 .mc-dashboard .threat-sound { font-size: var(--fs-help); }
 .mc-dashboard .mc-sound-state { font-family: var(--font-sans); font-size: var(--fs-xs); letter-spacing: normal; }
 .mc-dashboard .threat-waiting small { font-size: var(--fs-xs); color: var(--text-3); }
-.mc-dashboard .px4-map-caption { font-size: 11px; letter-spacing: .02em; }
+.mc-dashboard .px4-map-caption { font-size: var(--fs-caption); letter-spacing: .02em; }
 .mc-dashboard :is(.cesium-map-waiting, .cesium-map-notice) { font-family: var(--font-sans); font-size: var(--fs-help); letter-spacing: normal; }
-.mc-dashboard .cesium-map-scale { font-size: 11px; }
+.mc-dashboard .cesium-map-scale { font-size: var(--fs-caption); }

@@ -1664,3 +1664,105 @@ Software-only (PX4 SITL and synthetic evaluation). Feature documents: `backend/d
 
 ### Next step
 Review `git diff` and the new files. Decide the role after reallocation, and whether to add hold/return flights to detector training.
+
+## Replay map, readable type and smoothness check (2026-12-14, Windows 11, branch `Tanish`, not committed)
+
+### Starting point
+- `Tanish` was fast-forwarded to `origin/main` (b052687 to 9de5f96, no commit created); the replay, hand-over, detector-evaluation and cross-check work lives there.
+- Database backup made before any change: `D:\TRINETRA_backup_20261214\trinetra.db`. The project database was not written to.
+
+### Changes
+- Replay: reuses `CesiumLiveMap` (new optional props; pure helpers in `replayMapModel.ts`): recorded tracks, planned, standby and reallocation routes, level and operator-action markers, offline-imagery fallback, the old SVG drawing without WebGL, viewer destroyed on leaving the tab.
+- Type: scale in `design-tokens.css` (12 / 13 / 14 / 15 / 16; headings 18 to 34); hard-coded sizes moved onto tokens. Body text 14 px or more, buttons and toolbar controls 13 px, captions 12 px. Header uses two rows below 1600 px.
+- Smoothness: no backdrop blur over the login video or top bar; three.js loops stop off screen (`renderLoop.ts`); all Cesium maps capped at 30 fps; replay list and lanes memoised.
+- Windows: the `local` backend in `sim_runner.py` rejected its own default paths (7 tests failed on the merged code). WSL and SSH commands unchanged.
+
+### Measured
+This laptop (Iris Xe), headless Edge 1440x900, committed frontend against this change, alternating runs, medians. Main thread / renderer / GPU, percent of one core. 60 fps throughout.
+
+| Screen | Before | After |
+|---|---|---|
+| Login | 2.5 / 5.5 / 10.5 | 2 / 5.5 / 8.5 |
+| Overview, scrolling | 12 / 24.5 / 21.5 | 11.5 / 22.5 / 21 |
+| Mission Control, idle | 7 / 11.5 / 2 | 7 / 11.5 / 2 |
+| Replay, paused | 2.5 / 5.5 / 2 | 5 / 8.5 / 3 |
+| Replay, playing | 4 / 7 / 4 | 18 / 24.5 / 12 |
+
+- Replay costs more because it now draws a 3D map. Its first version used about 24% of the main thread while playing; the frame cap and memoising lowered that.
+- 70-minute synthetic flight (21,074 samples): 60 fps, main thread 15 to 20%.
+
+### Tests
+- Backend `..\.venv\Scripts\python.exe -m pytest -q tests`: 861 passed, 1 skipped.
+- Frontend `npm.cmd test`: 461 passed (44 files). `tsc --noEmit` clean; build succeeded.
+- Flaky, files not edited here, not fixed: `ReallocationDialog` "shows a proposal with preview and summary..."; `ScenarioWorkspace.quick` "warns before unsaved changes..."; backend `test_cross_check` live-route test.
+
+### Not tested
+- macOS and the SSH runner.
+- Live simulator: recording, hand-over and reallocation were not run end to end. Replay was checked with synthetic tracks in a copy of the database.
+- Operator-role screens; the hand-over step list and reallocation dialog in a browser.
+
+### Next step
+Restart the backend on port 8000 (it adds the `flight_track_samples` table), fly one simulated mission, check it in Replay, review `git diff`.
+
+## Roles assigned at approval, no registration ID, replay run picker, permanent recordings (2026-12-14, Windows 11, branch `Tanish`, not committed)
+
+### Starting point
+- Backup made before any change: `D:\TRINETRA_backup_20261214_2009\trinetra.db` (integrity ok, 24 tables). The project database was not written to by this work.
+
+### Why a Mission Control flight was missing from Replay
+The flight (14 Dec 2026, 19:50 IST) was stored correctly. The running backend had been started at 13:54 without reload, before the replay code arrived at 16:27, so it had no flight recorder and no `/api/replay/flights` route; the new page showed the resulting 404 as "no flown missions". No positions were recorded for that flight. A backend started with the current code lists it, with its routes and events.
+
+### Changes
+- Registration sends no role; role-like fields are ignored; no registration ID, status page or status endpoint. Sign-in says pending or rejected only after the correct password. The General picks the role at approval (OPERATOR by default, confirmation for GENERAL), cannot decide their own request, and the audit entry records who, whom, which role and when. Rejection now keeps the password hash.
+- Replay: searchable run picker (name, date and time, status, aircraft count; 30 per page; remembered while the tab is open), `GET /api/replay/flights?q=&offset=&limit=&tz=`; a server too old for the page is reported as such.
+- Recordings are permanent. Removed: run story trimmed to 300 rows per mission; replay list capped at 100 missions; replay reads capped at 200,000 samples, 5,000 events, 2,000 actions, 200 results; run records list 200 and export 1,000; run record timeline 600 points per aircraft (now thinned only when drawn); recorder buffer 5,000 (now 200,000, loud log) and no flush at shutdown.
+- A scenario that has been flown can no longer be deleted by anyone, because deleting it removed its runs and events.
+- Index `ix_flight_track_samples_execution_id_sampled_at` (added at SQLite startup; Alembic `20261214_flight_track_run_time_index` for PostgreSQL). Recorded paths are drawn with `ArcType.NONE`.
+- Docs: `docs/AUTHENTICATION.md`, `TRINETRA_API_CONTRACT.md`.
+
+### Measured
+- Storage: 320 bytes per 1 Hz position including indexes, about 1.1 MB per aircraft flight-hour.
+- 90-minute, 6-aircraft synthetic flight (32,400 points), scratch copy, headless Edge 1914x826: server 0.8 s, 2.7 MB; on screen in about 1 to 2 s; 55 to 60 frames/s while playing (one 0.3 to 0.4 s pause when play is first pressed); 33 to 60 frames/s with all points drawn after the `ArcType.NONE` change.
+- Real telemetry: with the user's idle PX4 SITL only listened to (no command sent, WSL disabled), the recorder stored 240 samples from 6 aircraft over 40 s, median interval 1.03 s, max 1.17 s, and the run played back on the map.
+
+### Tests
+- Backend (run in three chunks): 878 passed, 1 skipped. Frontend `npm.cmd test`: 477 passed (46 files). `tsc --noEmit` clean; build succeeded.
+- Updated: `conftest.py`, `test_api.py`, `test_operator_control.py`, `test_general_scenarios.py`, `test_replay.py`, `AccessPortal.test.tsx`, `NativeDialogs.test.tsx`, `MissionReplay.test.tsx`, `MissionReplayMap.test.tsx`, `api.test.ts`, `CesiumLiveMap.render.test.tsx`. New: `test_registration_roles.py`, `test_replay_history.py`, `ReplayPicker.test.tsx`, `RunRecords.test.tsx`.
+- Vitest finds no tests when started from a lower-case `d:` path on Windows; start it from `D:\TRINETRA\frontend`.
+
+### Not tested
+- A mission actually flown from Mission Control with this code (the simulator running was the user's and was not commanded).
+- macOS and the SSH runner; PostgreSQL and its new Alembic revision; screen reader use of the picker.
+
+### Next step
+Start the backend on port 8000 and the frontend, fly one simulated mission, check it in Replay, review `git diff`.
+
+## Report screenshots from the running app (2026-12-15, Windows 11 + WSL2, branch `Tanish`, no source changes)
+
+22 PNGs saved to `D:\screenshots` (18 figures and 4 extra views; see its README.txt), from a scratch database copy with a temporary backend (8003) and frontend (5175), both stopped afterwards. PX4 SITL flights used "Tangdhar corridor waypoint route"; all 6 aircraft ended disarmed on the ground. The real `backend/trinetra.db` is unchanged (SHA-256 prefix `76b70dc6ca7d8847`).
+
+First live use on Windows of the hand-over job, task reallocation, cross-check (evidence only) and flight recording: each worked at least once. No flight was flown to mission completion; all ended with Return to launch.
+
+### Defects and oddities seen (not fixed)
+- Research offline replay fails for 6-aircraft experiments: `ThreatReplayPanel` sends 5 peers but `/api/research/assess` allows 4 (422), and longer windows exceed the 64 KB body limit (413, shown as "Failed to fetch"). A 5-aircraft experiment worked up to t = 38 s; later times were not tested.
+- One hand-over was refused: "px4-6 cannot take over: its telemetry is stale".
+- The successful hand-over was also audited as `reconfiguration_outcome` "handover: degraded" (outcome refused).
+- One start showed `link_lost` on px4-1/4/5 (mission executor `TimeoutExpired`) and cleared by itself; PX4 reported accelerometer timeout or clipping on some runs.
+- Offline replay cards list decisions recorded for the same aircraft id in other missions.
+- Roles changed by hand-over or reallocation carry into later flights of the same deployment.
+
+### Next step
+Fix the Research replay request (peer limit and body size) with a regression test.
+
+## 2026-12-15: First-run setup of the General account and sample data (uncommitted)
+
+Implemented and tested. A fresh clone now asks for the `trinetra-general` password on the sign-in screen (loopback only, once) and loads `backend/seed/trinetra_seed.json`.
+
+- New: `backend/app/first_run.py`, `backend/seed/` (seed and README), `backend/tests/test_first_run.py`, `frontend/src/components/FirstRunSetup.tsx` and its test.
+- Changed: `backend/app/{auth_routes,main,security}.py`, `AccessPortal.tsx`, `services/api.ts`, `login-scene.css`, `README.md`, `docs/AUTHENTICATION.md`, `TRINETRA_API_CONTRACT.md`.
+- Registration is now refused while no account exists.
+- Results: backend 898 passed, 1 skipped (before: 878, 1 skipped); frontend 484 passed (before: 477); `tsc --noEmit` clean. End-to-end on a throwaway database: 8 scenarios, 32 Attack Lab experiments, 12 results listed, matching the seed.
+- Not tested: a clone on a second computer, macOS, Docker, a backend run inside WSL2, any PX4/Gazebo flight on seeded data.
+
+### Next step
+Review the changes and the seed contents, then commit. The earlier Research replay request defect is still open.

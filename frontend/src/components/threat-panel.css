@@ -1,6 +1,6 @@
 .threat-panel{padding-bottom:14px;min-width:0}
 .threat-controls{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;padding:0 14px 10px}
-.threat-controls label{display:grid;gap:4px;font-family:var(--font-sans);font-size:var(--fs-xs);font-weight:var(--fw-semibold);letter-spacing:var(--tracking-caps);color:var(--text-3)}.threat-controls select{min-height:32px;background:var(--field-bg);color:var(--field-text);border:1px solid var(--field-line);padding:0 8px;border-radius:var(--field-radius)}
+.threat-controls label{display:grid;gap:4px;font-family:var(--font-sans);font-size:var(--fs-small);font-weight:var(--fw-semibold);letter-spacing:var(--tracking-caps);color:var(--text-3)}.threat-controls select{min-height:32px;background:var(--field-bg);color:var(--field-text);border:1px solid var(--field-line);padding:0 8px;border-radius:var(--field-radius)}
 .threat-clock{color:var(--ice);font-family:var(--font-mono);font-size:var(--fs-xs);letter-spacing:.02em}
 .threat-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;padding:0 14px}
 .threat-card{display:grid;gap:8px;padding:12px;border:1px solid var(--border);border-left-width:4px;border-radius:4px;background:var(--bg2);min-width:0;font-family:var(--font-sans);font-size:var(--fs-help);letter-spacing:normal;line-height:1.5}
@@ -12,7 +12,7 @@
 .threat-gauge{height:10px;border-radius:5px;background:var(--bg);border:1px solid var(--border);overflow:hidden}.threat-gauge i{display:block;height:100%}
 .threat-gauge-row strong{font-size:20px}.threat-spark{width:90px;height:28px}
 .threat-labels{margin:0;color:var(--muted);font-family:var(--font-mono);font-size:var(--fs-xs);letter-spacing:.02em}
-.threat-values{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0}.threat-values div{padding:6px;border:1px solid var(--border);border-radius:3px}.threat-values dt{font-family:var(--font-sans);font-size:var(--fs-xs);font-weight:var(--fw-semibold);letter-spacing:var(--tracking-caps);color:var(--text-3)}.threat-values dd{margin:2px 0 0;font-size:13px}
+.threat-values{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0}.threat-values div{padding:6px;border:1px solid var(--border);border-radius:3px}.threat-values dt{font-family:var(--font-sans);font-size:var(--fs-xs);font-weight:var(--fw-semibold);letter-spacing:var(--tracking-caps);color:var(--text-3)}.threat-values dd{margin:2px 0 0;font-size:var(--fs-label)}
 .threat-evidence{margin:0;padding-left:16px;display:grid;gap:4px}.threat-calm{margin:0;color:var(--green)}
 .threat-recommend{margin:0}.threat-recommend small{color:var(--muted)}
 .threat-options{display:flex;flex-wrap:wrap;gap:6px}
@@ -49,7 +49,7 @@
 .threat-rule{margin:0;color:var(--muted);font-family:var(--font-sans);font-size:var(--fs-help);letter-spacing:normal;line-height:1.5}
 
 /* Part 4: real single-aircraft responses */
-.threat-sound { display: inline-flex; gap: 6px; align-items: center; font-size: 11px; opacity: 0.8; cursor: pointer; }
+.threat-sound { display: inline-flex; gap: 6px; align-items: center; font-size: var(--fs-caption); opacity: 0.8; cursor: pointer; }
 .threat-responses { display: grid; gap: 6px; }
 .threat-why-disabled { margin: 0; padding-left: 14px; display: grid; gap: 2px; opacity: 0.75; }
 
@@ -58,7 +58,7 @@
 .continuity-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .continuity { padding: 6px 8px; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: 6px; display: grid; gap: 2px; }
 .continuity ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
-.continuity-status { margin-left: 8px; font-size: 11px; text-transform: uppercase; }
+.continuity-status { margin-left: 8px; font-size: var(--fs-caption); text-transform: uppercase; }
 .continuity.completed .continuity-status { color: #4fb286; }
 .continuity.degraded .continuity-status { color: #e0b341; }
 .continuity.failed .continuity-status { color: #e5484d; }

@@ -35,7 +35,6 @@ from .security import (
     note_registration_attempt,
     public_user,
     registration_is_throttled,
-    registration_status,
     register_user,
     revoke_session,
     set_user_active,
@@ -114,8 +113,18 @@ def login(payload: LoginRequest, request: Request, response: Response) -> dict:
         _audit_login(request, "login_throttled", "denied", "Login rate limit exceeded")
         raise HTTPException(status_code=429, detail="Too many sign-in attempts. Try again later.")
 
-    user, authenticated = authenticate(username, payload.password.get_secret_value())
-    if not authenticated or user is None:
+    outcome = authenticate(username, payload.password.get_secret_value())
+    if outcome.status in ("pending", "rejected"):
+        # Correct password, no access. It neither counts as a failed guess nor clears the counter (anyone can register).
+        _audit_login(request, "login_refused", "denied", "Correct password; the registration is " + ("waiting for approval" if outcome.status == "pending" else "rejected"),
+                     metadata={"attempted_username": username, "account_state": outcome.status})
+        if outcome.status == "pending":
+            message = "Your registration request is waiting for approval by a General. You can sign in once it is approved."
+        else:
+            message = "Your registration request was rejected." + (f" Reason given: {outcome.rejection_message}" if outcome.rejection_message else "")
+        raise HTTPException(status_code=403, detail={"code": f"account_{outcome.status}", "message": message})
+    user = outcome.user
+    if outcome.status != "ok" or user is None:
         note_login_failure(client_ip)
         _audit_login(
             request,
@@ -127,6 +136,13 @@ def login(payload: LoginRequest, request: Request, response: Response) -> dict:
         raise HTTPException(status_code=401, detail="Invalid username or password")
 
     clear_login_failures(client_ip)
+    payload_out = start_session(user, response)
+    _audit_login(request, "login_succeeded", "success", "User session created", user)
+    return payload_out
+
+
+def start_session(user: UserPrincipal, response: Response) -> dict:
+    """Create a server-side session, set its cookie and return the session payload."""
     raw_token, csrf_token, session_id, expires_at = create_session(user)
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
@@ -137,7 +153,6 @@ def login(payload: LoginRequest, request: Request, response: Response) -> dict:
         samesite="strict",
         path="/api",
     )
-    _audit_login(request, "login_succeeded", "success", "User session created", user)
     return _session_payload(AuthContext(user, session_id, csrf_token, expires_at))
 
 
@@ -150,27 +165,18 @@ def register(payload: RegistrationRequest, request: Request) -> dict:
         raise HTTPException(status_code=429, detail="Too many registration attempts. Try again later.")
     note_registration_attempt(client_ip)
     try:
-        user_id = register_user(
+        register_user(
             full_name=payload.full_name,
             username=payload.username,
             email=payload.email,
             password=payload.password.get_secret_value(),
-            requested_role=payload.requested_role,
             registration_note=payload.justification,
             request_id=_request_id(request),
         )
     except ValueError as exc:
         _audit_login(request, "registration_rejected", "denied", str(exc))
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    return {"application_id": user_id, "status": "PENDING"}
-
-
-@router.get("/api/auth/registration/{application_id}")
-def get_registration_status(application_id: str) -> dict:
-    status = registration_status(application_id)
-    if status is None:
-        raise HTTPException(status_code=404, detail="Registration request not found")
-    return status
+    return {"status": "PENDING"}
 
 
 @router.get("/api/auth/session")

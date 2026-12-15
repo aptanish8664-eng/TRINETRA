@@ -9,7 +9,7 @@ const cesium = vi.hoisted(() => {
     camera: { setView: vi.fn(), flyTo: vi.fn() },
     scene: { canvas: {}, requestRender: vi.fn(), renderError: { addEventListener: (listener: (scene: unknown, error: unknown) => void) => { listeners.push(listener); return () => listeners.splice(listeners.indexOf(listener), 1) } } },
     imageryLayers: { removeAll: vi.fn(), addImageryProvider: vi.fn() },
-    entities: { values: [] as unknown[], getById: vi.fn(() => undefined), add: vi.fn(), remove: vi.fn() },
+    entities: { values: [] as unknown[], getById: vi.fn(() => undefined), add: vi.fn(), remove: vi.fn(), removeById: vi.fn() },
     isDestroyed: vi.fn(() => false), destroy: vi.fn(), flyTo: vi.fn(),
   }
   const arcgis = vi.fn(async (_url: string) => ({}))
@@ -23,6 +23,12 @@ vi.mock('cesium', () => ({
   ScreenSpaceEventHandler: class { setInputAction = vi.fn(); destroy = vi.fn() },
   ScreenSpaceEventType: { LEFT_CLICK: 0 },
   Cartesian3: { fromDegrees: vi.fn(() => ({})), clone: vi.fn((value: object) => ({ ...value })) },
+  Cartesian2: class {},
+  Color: { fromCssColorString: () => ({}) },
+  CallbackProperty: class { constructor(public getValue: () => unknown) {} },
+  DistanceDisplayCondition: class {},
+  ArcType: { NONE: 0 },
+  LabelStyle: { FILL_AND_OUTLINE: 2 },
   TileMapServiceImageryProvider: { fromUrl: (url: string) => cesium.offline(url) },
   ArcGisMapServerImageryProvider: { fromUrl: (url: string) => cesium.arcgis(url) },
   buildModuleUrl: vi.fn((path: string) => path),
@@ -150,3 +156,44 @@ describe('CesiumLiveMap render safety', () => {
   })
 })
 
+describe('CesiumLiveMap replay layers', () => {
+  beforeEach(() => {
+    size = { width: 800, height: 600 }
+    cesium.viewer.entities.add.mockClear(); cesium.viewer.entities.removeById.mockClear(); cesium.viewer.destroy.mockClear()
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => size.width)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => size.height)
+  })
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
+
+  it('draws recorded paths only up to the replay time, adds markers, and frees the viewer when unmounted', async () => {
+    const recorded = [{ id: 'px4-1', color: '#55d9ff', segments: [[0, 1000, 2000, 3000].map(t => ({ t, latitude: 34, longitude: 74, altitude_m: 10 }))] }]
+    const marker = { id: 'level-0', latitude: 34, longitude: 74, altitude_m: 10, color: '#ffb35c', label: 'px4-1: Watch' }
+    const view = render(<CesiumLiveMap vehicles={[]} selected={null} onSelect={() => undefined} recorded={recorded} until={1500} markers={[marker]}/>)
+    const added = () => cesium.viewer.entities.add.mock.calls.map(call => (call as any[])[0])
+    await waitFor(() => expect(added().map(entity => entity.id)).toEqual(expect.arrayContaining(['mcrec:px4-1:0', 'mcmk:level-0'])))
+    const path = added().find(entity => entity.id === 'mcrec:px4-1:0')
+    expect(path.polyline.positions.getValue()).toHaveLength(2)
+    view.rerender(<CesiumLiveMap vehicles={[]} selected={null} onSelect={() => undefined} recorded={recorded} until={3000} markers={[marker]}/>)
+    expect(path.polyline.positions.getValue()).toHaveLength(4)
+    expect((window as any).__trinetraMap).toBeDefined()
+    view.unmount()
+    expect(cesium.viewer.destroy).toHaveBeenCalledTimes(1)
+    expect((window as any).__trinetraMap).toBeUndefined()
+  })
+
+  it('keeps its event markers while the timeline moves, and redraws only what changed', async () => {
+    const marker = (over: Record<string, unknown> = {}) => ({ id: 'level-0', latitude: 34, longitude: 74, altitude_m: 10, color: '#ffb35c', label: 'px4-1: Watch', ...over })
+    const map = (until: number, markers: ReturnType<typeof marker>[]) => <CesiumLiveMap vehicles={[]} selected={null} onSelect={() => undefined} until={until} markers={markers}/>
+    const view = render(map(1000, [marker()]))
+    const added = () => cesium.viewer.entities.add.mock.calls.map(call => String((call as any[])[0].id)).filter(id => id.startsWith('mcmk:'))
+    await waitFor(() => expect(added()).toEqual(['mcmk:level-0']))
+    view.rerender(map(2000, [marker()]))
+    expect(added()).toHaveLength(1)
+    expect(cesium.viewer.entities.removeById).not.toHaveBeenCalled()
+    view.rerender(map(3000, [marker({ quiet: true }), marker({ id: 'action-0', label: 'px4-1: Hand-over' })]))
+    expect(added()).toEqual(['mcmk:level-0', 'mcmk:level-0', 'mcmk:action-0'])
+    view.rerender(map(500, []))
+    expect(cesium.viewer.entities.removeById).toHaveBeenCalledWith('mcmk:action-0')
+  })
+})

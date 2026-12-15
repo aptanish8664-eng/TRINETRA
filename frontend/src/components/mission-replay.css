@@ -1,6 +1,33 @@
 /* Mission replay. Readable theme: design tokens only (design-tokens.css), body text at --fs-body, labels at --fs-label. */
+.replay-page > :not(.panel-heading) { margin-inline: var(--sp-4); }
+.replay-page { padding-bottom: var(--sp-4); }
 .replay-page { display: grid; gap: var(--sp-4); font-family: var(--font-sans); color: var(--text-1); }
-.replay-pick { display: grid; gap: var(--sp-1); max-width: var(--content-width); font-size: var(--fs-label); font-weight: var(--fw-medium); color: var(--text-2); }
+.replay-pick { display: block; margin-bottom: var(--sp-1); font-size: var(--fs-label); font-weight: var(--fw-medium); color: var(--text-2); }
+
+/* The run picker: a searchable combobox. Its list floats over the page so opening it never moves the map. */
+.replay-picker { max-width: var(--content-width); position: relative; }
+.replay-combo { position: relative; }
+.replay-combo input { width: 100%; box-sizing: border-box; min-height: var(--field-h); padding: 0 40px 0 var(--field-pad-x); border: 1px solid var(--field-border); border-radius: var(--field-radius);
+  background: var(--field-bg-solid); color: var(--field-text); font: var(--field-font-size) var(--font-sans); cursor: pointer; text-overflow: ellipsis; }
+.replay-combo input[aria-expanded="true"] { cursor: text; }
+.replay-combo input:focus-visible { outline: 2px solid var(--field-focus); outline-offset: 1px; }
+.replay-combo input:disabled { cursor: default; background: var(--field-bg-disabled); }
+.replay-combo svg { position: absolute; right: var(--sp-3); top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--text-3); }
+.replay-popup { position: absolute; z-index: 30; left: 0; right: 0; margin-top: var(--sp-1); border: 1px solid var(--border-2); border-radius: var(--radius-md); background: var(--surface-1);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .55); }
+.replay-popup ul { list-style: none; margin: 0; padding: var(--sp-1); max-height: min(420px, 55vh); overflow-y: auto; }
+.replay-option { display: grid; gap: 2px; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-sm); border-left: 3px solid transparent; cursor: pointer; }
+.replay-option.active { background: var(--surface-2); outline: 1px solid var(--field-focus); outline-offset: -1px; }
+.replay-option[aria-selected="true"] { border-left-color: var(--accent); background: var(--surface-selected); }
+.replay-option-name { font-size: var(--fs-body); font-weight: var(--fw-medium); color: var(--text-1); overflow-wrap: anywhere; }
+.replay-option small { font-size: var(--fs-label); color: var(--text-2); }
+.replay-status.status-completed { color: var(--status-ok); }
+.replay-status.status-partly_completed, .replay-status.status-aborted { color: var(--status-warn); }
+.replay-status.status-failed { color: var(--status-bad); }
+.replay-status.status-in_progress { color: var(--status-info); }
+.replay-popup-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-top: 1px solid var(--border-1);
+  font-size: var(--fs-label); color: var(--text-2); }
+.replay-picker > .replay-note { margin-top: var(--sp-2); }
 .replay-note { margin: 0; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--text-2); }
 .replay-note.error { color: var(--status-bad); }
 .replay-notes { margin: 0; padding: var(--sp-3) var(--sp-4) var(--sp-3) var(--sp-8); border: 1px solid var(--status-warn); border-radius: var(--radius-md);
@@ -11,7 +38,7 @@
 @media (max-width: 1100px) { .replay-grid { grid-template-columns: minmax(0, 1fr); } }
 
 .replay-map { margin: 0; border: 1px solid var(--border-1); border-radius: var(--radius-md); background: var(--surface-0); overflow: hidden; }
-.replay-map svg { display: block; width: 100%; height: auto; }
+.replay-map > svg { display: block; width: 100%; height: auto; }
 .replay-planned { fill: none; stroke-width: 2; stroke-dasharray: 10 8; opacity: .55; }
 .replay-runtime { fill: none; stroke: #ffd166; stroke-width: 2.5; stroke-dasharray: 3 6; stroke-linecap: round; }
 .replay-flown { fill: none; stroke-width: 3.5; stroke-linejoin: round; stroke-linecap: round; }
@@ -22,7 +49,7 @@
 .replay-craft.level-confirmed circle { stroke: var(--tier-critical); stroke-width: 7; }
 .replay-attack-mark path { fill: var(--status-bad); stroke: var(--surface-0); stroke-width: 2; }
 .replay-scale line { stroke: var(--text-2); stroke-width: 3; }
-.replay-scale text { font: 16px var(--font-mono); fill: var(--text-2); }
+.replay-scale text { font: var(--fs-lead) var(--font-mono); fill: var(--text-2); }
 
 .replay-legend { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); padding: var(--sp-3) var(--sp-4); border-top: 1px solid var(--border-1);
   font-size: var(--fs-help); color: var(--text-2); }
@@ -67,7 +94,17 @@
 .replay-mark.kind-attack_start { border-radius: 2px; transform: rotate(45deg); background: var(--status-bad); }
 .replay-mark.kind-attack_end { border-radius: 2px; transform: rotate(45deg); background: transparent; border-color: var(--status-bad); }
 .replay-mark.kind-action { background: var(--accent); }
-.replay-playhead { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--text-1); pointer-events: none; }
+.replay-playhead { left: var(--playhead, 0%); position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--text-1); pointer-events: none; }
 .replay-key { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: var(--sp-1) 0 0; font-size: var(--fs-help); color: var(--text-2); }
 .replay-key .replay-level { position: static; width: 18px; height: 12px; border-radius: 2px; margin-left: var(--sp-3); }
 .replay-key .replay-mark { position: static; margin: 0 0 0 var(--sp-3); cursor: default; }
+
+/* CesiumJS replay map (the shared live map component) */
+.replay-cesium { display: flex; flex-direction: column; }
+.replay-cesium .cesium-live-map { position: relative; height: clamp(420px, 62vh, 720px); }
+.replay-map-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--border-1); }
+.replay-map-tools label { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-label); color: var(--text-2); }
+.replay-map-tools select { width: auto; min-width: 120px; }
+.replay-map-tools button { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.replay-cesium .cesium-live-map-host { position: absolute; inset: 0; }
+.replay-cesium .cesium-live-map-host .cesium-viewer, .replay-cesium .cesium-live-map-host .cesium-widget, .replay-cesium .cesium-live-map-host canvas { width: 100%; height: 100%; }

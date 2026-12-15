@@ -137,24 +137,33 @@ def note_registration_attempt(key: str) -> None:
     _registration_attempts[key].append(time.monotonic())
 
 
-def authenticate(username: str, password: str) -> tuple[UserPrincipal | None, bool]:
+@dataclass(frozen=True)
+class SignIn:
+    """What a username and password amount to. "pending" and "rejected" are only ever returned for the CORRECT password, so that
+    nobody can find out from a sign-in attempt which usernames exist."""
+    status: str                                    # "ok" | "pending" | "rejected" | "invalid"
+    user: UserPrincipal | None = None
+    rejection_message: str | None = None
+
+
+def authenticate(username: str, password: str) -> SignIn:
     normalized = username.strip().casefold()
     with SessionLocal() as session:
         user = session.scalar(select(UserRecord).where(UserRecord.username == normalized))
         encoded_hash = user.password_hash if user and user.password_hash else _dummy_password_hash
         valid_password = verify_password(password, encoded_hash)
-        if (
-            user is None
-            or user.account_status != "APPROVED"
-            or user.role not in {"GENERAL", "OPERATOR"}
-            or user.password_hash is None
-            or not valid_password
-        ):
-            return None, False
+        if user is None or user.password_hash is None or not valid_password:
+            return SignIn("invalid")
+        if user.account_status in {"PENDING", "ON_HOLD"}:
+            return SignIn("pending")
+        if user.account_status == "REJECTED":
+            return SignIn("rejected", rejection_message=user.rejection_reason)
+        if user.account_status != "APPROVED" or user.role not in {"GENERAL", "OPERATOR"}:
+            return SignIn("invalid")
         user.last_login_at = utcnow_naive()
         principal = principal_from_record(user)
         session.commit()
-        return principal, True
+        return SignIn("ok", principal)
 
 
 def register_user(
@@ -163,14 +172,12 @@ def register_user(
     username: str,
     email: str | None,
     password: str,
-    requested_role: str,
     registration_note: str | None,
     request_id: str,
 ) -> str:
+    """Stores a PENDING request with no role. The General who approves it chooses the role."""
     normalized_username = username.strip().casefold()
     normalized_email = email.strip().casefold() if email and email.strip() else None
-    if requested_role not in {"GENERAL", "OPERATOR"}:
-        raise ValueError("Unsupported requested role")
     if not full_name.strip():
         raise ValueError("Full name is required")
     if not 3 <= len(normalized_username) <= 64:
@@ -179,6 +186,9 @@ def register_user(
     user_id = uuid.uuid4().hex
     with SessionLocal() as session:
         begin_write_transaction(session)
+        # A request filed before any account exists would close first-time setup with nobody able to approve it.
+        if not session.scalar(select(func.count()).select_from(UserRecord)):
+            raise ValueError("Create the General account first, on the First-time setup panel of the sign-in screen")
         if session.scalar(
             select(UserRecord.id).where(
                 or_(
@@ -194,7 +204,7 @@ def register_user(
             username=normalized_username,
             email=normalized_email,
             password_hash=hash_password(password),
-            requested_role=requested_role,
+            requested_role=None,
             role=None,
             account_status="PENDING",
             registration_note=registration_note.strip() if registration_note and registration_note.strip() else None,
@@ -210,7 +220,7 @@ def register_user(
             outcome="success",
             reason="Registration request submitted for review",
             request_id=request_id,
-            metadata_json=json.dumps({"requested_role": requested_role}, sort_keys=True),
+            metadata_json=json.dumps({"username": normalized_username}, sort_keys=True),
         ))
         try:
             session.commit()
@@ -220,26 +230,12 @@ def register_user(
     return user_id
 
 
-def registration_status(user_id: str) -> dict | None:
-    with SessionLocal() as session:
-        user = session.get(UserRecord, user_id)
-        if user is None:
-            return None
-        return {
-            "application_id": user.id,
-            "status": user.account_status,
-            "rejection_message": user.rejection_reason,
-            "assigned_role": user.role,
-        }
-
-
 def _user_view(user: UserRecord) -> dict:
     return {
         "id": user.id,
         "full_name": user.full_name,
         "username": user.username,
         "email": user.email,
-        "requested_role": user.requested_role,
         "registration_note": user.registration_note,
         "role": user.role,
         "account_status": user.account_status,
@@ -278,6 +274,8 @@ def decide_registration(
     now = utcnow_naive()
     with SessionLocal() as session:
         begin_write_transaction(session)
+        if user_id == actor.id:
+            raise ValueError("You cannot decide your own registration or role")
         user = session.get(UserRecord, user_id)
         if user is None:
             raise LookupError("Registration request not found")
@@ -292,14 +290,14 @@ def decide_registration(
             user.approved_at = now
             user.rejection_reason = None
             event_type = "registration_approved"
-            reason = "General approved registration and assigned role"
+            reason = f"General approved the registration of {user.username} and assigned the role {role}"
             metadata = {"actor_role": actor.role, "role": role}
         elif decision == "reject":
+            # The password hash is kept: the applicant is told "rejected" only after proving they are the applicant.
             user.account_status = "REJECTED"
-            user.password_hash = None
             user.rejection_reason = rejection_message.strip() if rejection_message and rejection_message.strip() else None
             event_type = "registration_rejected"
-            reason = "General rejected registration"
+            reason = f"General rejected the registration of {user.username}"
             metadata = {"actor_role": actor.role}
         elif decision == "hold":
             user.account_status = "ON_HOLD"
@@ -312,6 +310,7 @@ def decide_registration(
             reason = "General returned registration to pending review"
             metadata = {"actor_role": actor.role}
         user.updated_at = now
+        metadata.update(username=user.username, full_name=user.full_name)          # whose request it was
         session.add(AuditLogRecord(
             id=secrets.token_hex(16),
             actor_user_id=actor.id,

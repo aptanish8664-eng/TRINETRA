@@ -19,5 +19,5 @@
 .video-backdrop.leaving { animation: backdrop-leave .6s ease-in forwards; }
 @keyframes backdrop-leave { to { opacity: 0; transform: scale(1.06); } }
 @media (prefers-reduced-motion: reduce) { .video-backdrop.leaving { animation: none; } .video-layer, .frame-canvas, .scene-still { transition: none; } }
-.footage-credit { font: 9px var(--mono, monospace); letter-spacing: .06em; color: #8ea6b8; }
+.footage-credit { font: var(--fs-caption) var(--mono, monospace); letter-spacing: .06em; color: #8ea6b8; }
 .footage-credit a { color: inherit; text-decoration: underline; }

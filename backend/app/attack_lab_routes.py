@@ -618,6 +618,6 @@ def live_status(context: AuthContext = Depends(require_permission(Permission.MIS
 def export_results(context: AuthContext = Depends(require_permission(Permission.MISSION_READ_OWN))) -> Response:
     """Excel workbook of the stored run records the viewer may see (README, Runs, Attacks, Operator responses, Timeline). Read-only."""
     from .research.run_export import build_workbook
-    results = list_experiment_results(context.user.id, include_all=has_permission(context.user.role, Permission.MISSION_READ_ALL), limit=1000)
+    results = list_experiment_results(context.user.id, include_all=has_permission(context.user.role, Permission.MISSION_READ_ALL))
     return Response(content=build_workbook(results), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": 'attachment; filename="trinetra_run_records.xlsx"', "Cache-Control": "no-store"})

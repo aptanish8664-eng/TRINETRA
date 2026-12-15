@@ -1,8 +1,8 @@
 /* Mission Control, calmer and threat first: how the parts look. Where they sit is mission-control-layout.css (one grid, no per-panel placement here).
    One card style, more space, fewer borders, nothing removed. */
 .mc-dashboard > .panel { border-radius: 2px; border-color: rgba(120, 150, 175, .22); background: #0a1623; }
-.mc-dashboard .panel-heading h3 { font-size: 15px; font-weight: 600; letter-spacing: 0; }
-.mc-dashboard .eyebrow { font: 500 10px var(--mono); letter-spacing: .16em; color: #9fb3c3; }
+.mc-dashboard .panel-heading h3 { font-size: var(--fs-body); font-weight: 600; letter-spacing: 0; }
+.mc-dashboard .eyebrow { font: 500 var(--fs-caption) var(--mono); letter-spacing: var(--tracking-caps); color: #9fb3c3; }
 .mc-map-panel > .panel-heading { padding: 10px 16px; }
 
 /* ---- 1. the GPS threat assessment: one tidy strip while clear, growing only with a threat */
@@ -17,73 +17,73 @@
 .mc-threat-headline { font-size: 24px; line-height: 1; font-weight: 700; letter-spacing: -.02em; color: #e8f1f8; }
 .level-watch .mc-threat-headline { color: #f0c860; } .level-suspected .mc-threat-headline { color: #ffa45c; } .level-confirmed .mc-threat-headline { color: #ff7b80; } .level-clear .mc-threat-headline { color: #7fdcb0; }
 .mc-threat-stat { display: grid; gap: 1px; }
-.mc-threat-stat small { font: 9px var(--mono); letter-spacing: .14em; color: #8ea6b8; }
-.mc-threat-stat b { font: 600 15px var(--mono); font-variant-numeric: tabular-nums; color: #e8f1f8; }
-.mc-threat-explain { flex: 1 1 260px; margin: 0; color: #b6c9d6; font-size: 12.5px; line-height: 1.5; max-width: 80ch; }
+.mc-threat-stat small { font: var(--fs-caption) var(--mono); letter-spacing: var(--tracking-caps); color: #8ea6b8; }
+.mc-threat-stat b { font: 600 var(--fs-body) var(--mono); font-variant-numeric: tabular-nums; color: #e8f1f8; }
+.mc-threat-explain { flex: 1 1 260px; margin: 0; color: #b6c9d6; font-size: var(--fs-label); line-height: 1.5; max-width: 80ch; }
 .mc-threat-spark { width: 150px; height: 34px; flex: none; margin-left: auto; } .mc-threat-spark polyline { stroke: #67e8f9; } .mc-threat-spark line { stroke: rgba(160, 190, 210, .35); }
-.mc-threat-suggest { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid rgba(103, 232, 249, .4); border-radius: 2px; background: rgba(103, 232, 249, .06); font-size: 13px; line-height: 1.5; }
+.mc-threat-suggest { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid rgba(103, 232, 249, .4); border-radius: 2px; background: rgba(103, 232, 249, .06); font-size: var(--fs-small); line-height: 1.5; }
 .mc-threat-buttons { display: flex; gap: 10px; flex-wrap: wrap; } .mc-threat-suggest small { color: #8ea6b8; }
-.mc-threat-raised { margin: 0; padding: 8px 12px; border: 1px solid #f0883a; color: #ffbf8f; font-size: 13px; display: flex; gap: 8px; align-items: center; }
-.mc-threat-ack { margin: 0; font-size: 12px; color: #9fb3c3; }
-.mc-story-toggle { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: #9fdfff; font: 500 10px var(--mono); letter-spacing: .12em; cursor: pointer; padding: 2px 0; }
-.mc-story { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; max-height: 240px; overflow: auto; font-size: 13px; }
+.mc-threat-raised { margin: 0; padding: 8px 12px; border: 1px solid #f0883a; color: #ffbf8f; font-size: var(--fs-small); display: flex; gap: 8px; align-items: center; }
+.mc-threat-ack { margin: 0; font-size: var(--fs-caption); color: #9fb3c3; }
+.mc-story-toggle { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: #9fdfff; font: 500 var(--fs-small) var(--mono); letter-spacing: var(--tracking-caps); cursor: pointer; padding: 2px 0; }
+.mc-story { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; max-height: 240px; overflow: auto; font-size: var(--fs-small); }
 .mc-story li { display: grid; grid-template-columns: 70px 1fr; gap: 12px; padding: 6px 0; border-top: 1px solid rgba(120, 150, 175, .16); }
-.mc-story time { font: 11px var(--mono); color: #8ea6b8; font-variant-numeric: tabular-nums; } .mc-story li.operator_reassign span, .mc-story li.operator_resume_on_track span { color: #9fdfff; } .mc-story li.empty { display: block; color: #8ea6b8; }
+.mc-story time { font: var(--fs-caption) var(--mono); color: #8ea6b8; font-variant-numeric: tabular-nums; } .mc-story li.operator_reassign span, .mc-story li.operator_resume_on_track span { color: #9fdfff; } .mc-story li.empty { display: block; color: #8ea6b8; }
 
 /* ---- the map's empty note sits inside the map container */
-.mc-map-empty { position: absolute; inset: auto 16px 16px 16px; padding: 10px 14px; background: rgba(5, 13, 23, .88); border: 1px solid rgba(120, 150, 175, .35); color: #b6c9d6; font-size: 12px; line-height: 1.5; z-index: 4; pointer-events: none; }
+.mc-map-empty { position: absolute; inset: auto 16px 16px 16px; padding: 10px 14px; background: rgba(5, 13, 23, .88); border: 1px solid rgba(120, 150, 175, .35); color: #b6c9d6; font-size: var(--fs-label); line-height: 1.5; z-index: 4; pointer-events: none; }
 
 /* ---- alerts summary */
-.mc-alerts-toggle { border: 0; background: none; color: #9fdfff; font: 500 10px var(--mono); letter-spacing: .1em; cursor: pointer; padding: 2px 0; white-space: nowrap; }
-.mc-alerts-top { display: flex; align-items: flex-start; gap: 8px; margin: 2px 14px 10px; font-size: 12px; line-height: 1.4; color: #d6e4ee; }
+.mc-alerts-toggle { border: 0; background: none; color: #9fdfff; font: 500 var(--fs-small) var(--mono); letter-spacing: var(--tracking-caps); cursor: pointer; padding: 2px 0; white-space: nowrap; }
+.mc-alerts-top { display: flex; align-items: flex-start; gap: 8px; margin: 2px 14px 10px; font-size: var(--fs-caption); line-height: 1.4; color: #d6e4ee; }
 .mc-alerts-top > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .mc-alerts-top svg { flex: none; margin-top: 2px; color: var(--cyan); }
 .mc-alerts-top.critical svg { color: var(--red); } .mc-alerts-top.warning svg { color: var(--amber); }
-.mc-alerts-top b { color: var(--ice); font: 10px var(--mono); margin-right: 4px; }
+.mc-alerts-top b { color: var(--ice); font: var(--fs-caption) var(--mono); margin-right: 4px; }
 .mc-alerts-top.acknowledged { color: #8ea6b8; }
 
 /* ---- 3. aircraft as compact cards; the details of the selected one are below them */
 .mc-acard { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-content: stretch; border: 1px solid rgba(120, 150, 175, .2); border-radius: 2px; background: #0c1a29; }
 .mc-acard.selected { border-color: #67e8f9; background: #0e2033; } .mc-acard.threat { border-color: #f0883a; }
 .mc-acard-main { display: grid; gap: 6px; align-content: center; padding: 10px 12px; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; min-width: 0; }
-.mc-acard-name { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; } .mc-acard-name b { font-size: 14px; } .mc-acard-role { color: #9fb3c3; font: 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
-.mc-acard-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font: 11px var(--mono); color: #b6c9d6; font-variant-numeric: tabular-nums; }
-.mc-acard-reason { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin: 0 12px 10px; color: #f0c860; line-height: 1.4; }
+.mc-acard-name { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; } .mc-acard-name b { font-size: var(--fs-label); } .mc-acard-role { color: #9fb3c3; font: var(--fs-caption) var(--mono); letter-spacing: var(--tracking-caps); text-transform: uppercase; }
+.mc-acard-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font: var(--fs-caption) var(--mono); color: #b6c9d6; font-variant-numeric: tabular-nums; }
+.mc-acard-reason { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; margin: 0 12px 10px; color: #f0c860; line-height: 1.4; }
 .mc-aircraft-detail .mc-drawer { border-top: 1px solid rgba(120, 150, 175, .22); background: #0c1a29; }
-.mc-not-verified { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 12px; color: #f0c860; }
+.mc-not-verified { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: var(--fs-caption); color: #f0c860; }
 
 /* ---- Keep control: the dangerous ones stand apart in red (and every one of them asks first) */
 .mc-dashboard .mc-exec-land, .mc-dashboard .mc-exec-restart, .mc-dashboard .mc-exec-abort { border-color: rgba(255, 110, 110, .55); color: #ffb0b0; background: rgba(255, 90, 98, .07); }
 .mc-dashboard .mc-exec-land:hover:not(:disabled), .mc-dashboard .mc-exec-restart:hover:not(:disabled), .mc-dashboard .mc-exec-abort:hover:not(:disabled) { background: rgba(255, 90, 98, .16); }
 .mc-modal .button-primary.mc-danger { background: #ff6b72; border-color: #ff6b72; color: #240608; }
-.mc-action-result { margin: 4px 14px; padding: 8px 10px; border-left: 3px solid #4fcf9a; font-size: 12px; line-height: 1.5; background: rgba(79, 207, 154, .08); }
+.mc-action-result { margin: 4px 14px; padding: 8px 10px; border-left: 3px solid #4fcf9a; font-size: var(--fs-caption); line-height: 1.5; background: rgba(79, 207, 154, .08); }
 .mc-action-result.error { border-left-color: #ff6b72; background: rgba(255, 107, 114, .1); color: #ffc4c8; }
 .mc-modal .mc-action-result { margin: 0; }
 
 /* ---- dialogs for resume, reassign and switch */
 .mc-reassign-list { border: 1px solid rgba(120, 150, 175, .22); border-radius: 2px; padding: 8px 10px; display: grid; gap: 6px; margin: 0; max-height: 260px; overflow: auto; }
-.mc-reassign-list legend { font: 10px var(--mono); letter-spacing: .12em; color: #9fb3c3; padding: 0 6px; }
-.mc-candidate { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: start; padding: 6px 4px; border-bottom: 1px solid rgba(120, 150, 175, .12); font-size: 12px; line-height: 1.45; }
+.mc-reassign-list legend { font: var(--fs-caption) var(--mono); letter-spacing: var(--tracking-caps); color: #9fb3c3; padding: 0 6px; }
+.mc-candidate { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: start; padding: 6px 4px; border-bottom: 1px solid rgba(120, 150, 175, .12); font-size: var(--fs-caption); line-height: 1.45; }
 .mc-candidate small { grid-column: 2; color: #f0c860; } .mc-candidate.not-ready span { color: #8ea6b8; }
-.mc-field { display: grid; gap: 4px; font: 10px var(--mono); letter-spacing: .1em; color: #9fb3c3; } .mc-field select { min-height: 34px; background: var(--field-bg); color: var(--field-text); border: 1px solid var(--field-line); border-radius: var(--field-radius); padding: 0 8px; font: 13px var(--sans, Manrope, sans-serif); }
-.mc-reassign-summary { padding: 10px 12px; border: 1px solid rgba(103, 232, 249, .35); background: rgba(103, 232, 249, .05); font-size: 12px; line-height: 1.5; } .mc-reassign-summary ul { margin: 6px 0; padding-left: 18px; }
+.mc-field { display: grid; gap: 4px; font: var(--fs-caption) var(--mono); letter-spacing: var(--tracking-caps); color: #9fb3c3; } .mc-field select { min-height: 34px; background: var(--field-bg); color: var(--field-text); border: 1px solid var(--field-line); border-radius: var(--field-radius); padding: 0 8px; font: var(--fs-label) var(--sans, Manrope, sans-serif); }
+.mc-reassign-summary { padding: 10px 12px; border: 1px solid rgba(103, 232, 249, .35); background: rgba(103, 232, 249, .05); font-size: var(--fs-label); line-height: 1.5; } .mc-reassign-summary ul { margin: 6px 0; padding-left: 18px; }
 
 /* ---- loading progress and checks */
-.mc-load-progress { display: grid; gap: 8px; margin-top: 8px; max-width: 70ch; } .mc-load-progress ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 13px; }
+.mc-load-progress { display: grid; gap: 8px; margin-top: 8px; max-width: 70ch; } .mc-load-progress ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: var(--fs-small); }
 .mc-load-progress li.done::before { content: '✓ '; color: #4fcf9a; } .mc-load-progress li.running::before { content: '… '; color: #67e8f9; } .mc-load-progress li.pending { color: #8ea6b8; } .mc-load-progress li.failed { color: #ffc4c8; }
 .mc-load-progress.stuck small { color: #f0c860; }
 
 /* ---- diagnostics in tabs, and the details of the detector */
 .mc-diagnostics { display: grid; gap: 0; border: 1px solid rgba(120, 150, 175, .22); border-radius: 2px; background: #0a1623; }
 .mc-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 14px; border-bottom: 1px solid rgba(120, 150, 175, .22); }
-.mc-tabs button { padding: 12px 14px; border: 0; border-bottom: 2px solid transparent; background: none; color: #9fb3c3; font: 500 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; cursor: pointer; }
+.mc-tabs button { padding: 12px 14px; border: 0; border-bottom: 2px solid transparent; background: none; color: #9fb3c3; font: 500 var(--fs-small) var(--mono); letter-spacing: var(--tracking-caps); text-transform: uppercase; cursor: pointer; }
 .mc-tabs button.active { color: #e8f1f8; border-bottom-color: #67e8f9; }
 .mc-tabpanel { padding: 16px; display: grid; gap: 16px; min-width: 0; } .mc-tabpanel > .panel { border: 0; background: transparent; padding: 0; }
-.mc-details > summary { cursor: pointer; padding: 14px 18px; font: 500 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: #9fdfff; }
+.mc-details > summary { cursor: pointer; padding: 14px 18px; font: 500 var(--fs-label) var(--mono); letter-spacing: var(--tracking-caps); text-transform: uppercase; color: #9fdfff; }
 .mc-details[open] > summary { border-bottom: 1px solid rgba(120, 150, 175, .16); } .mc-details .threat-monitor { border: 0; background: transparent; }
 
 /* ---- the capacity guard's note in the start dialog */
-.restart-capacity { display: grid; gap: 4px; margin: 10px 0; padding: 10px 12px; border: 1px solid rgba(79, 207, 154, .4); background: rgba(79, 207, 154, .06); font-size: 12px; line-height: 1.5; }
+.restart-capacity { display: grid; gap: 4px; margin: 10px 0; padding: 10px 12px; border: 1px solid rgba(79, 207, 154, .4); background: rgba(79, 207, 154, .06); font-size: var(--fs-caption); line-height: 1.5; }
 .restart-capacity.warn { border-color: rgba(240, 200, 96, .6); background: rgba(240, 200, 96, .07); }
 .restart-capacity.overload { border-color: rgba(255, 107, 114, .7); background: rgba(255, 107, 114, .09); }
 .restart-capacity small { color: #8ea6b8; }

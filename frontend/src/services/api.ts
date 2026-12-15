@@ -10,7 +10,6 @@ import type {
   RestrictedCommand,
   RegistrationApplication,
   RegistrationReceipt,
-  RegistrationStatus,
   ScenarioDetail,
   ScenarioConfig,
   ScenarioIntent,
@@ -134,12 +133,16 @@ export interface RuntimeRoute {
   aircraft_id: string; run_id: string; covering: string | null; kind: 'handover' | 'resume' | 'reallocation'
   waypoints: Array<{ latitude: number; longitude: number; altitude_m: number; action: string }>
 }
+export type ReplayStatus = 'completed' | 'partly_completed' | 'aborted' | 'failed' | 'in_progress'
 export interface ReplayFlightSummary {
   deployment_id: string
   /** 1-based number of this flight within its mission (a mission flown again after it finished is a new flight). */
   flight: number; flights_of_mission: number
   title: string | null; version: number | null; deployed_at: string; first_run_at: string; last_finished_at: string | null; runs: number; aircraft: string[]; active: boolean; track_samples: number
+  status: ReplayStatus
 }
+/** One page of the replay's run list, newest first; `total` counts every run that matches the search. */
+export interface ReplayFlightPage { flights: ReplayFlightSummary[]; total: number; offset: number; limit: number; has_more: boolean }
 export type ReplayLevel = 'clear' | 'watch' | 'suspected' | 'confirmed'
 export interface ReplayWaypoint { latitude: number; longitude: number; altitude_m: number | null; action: string | null }
 export interface ReplayFlight {
@@ -283,6 +286,7 @@ async function request<T>(path: string, options?: RequestInit, csrfRetry = true)
   const needsCsrf = !SAFE_METHODS.has(method)
     && !path.endsWith('/api/auth/login')
     && !path.endsWith('/api/auth/register')
+    && !path.endsWith('/api/auth/first-run-setup')
   if (needsCsrf && !csrfToken) await refreshCsrfToken()
 
   const headers = new Headers(options?.headers)
@@ -348,8 +352,13 @@ export const api = {
     csrfToken = session.csrf_token
     return session
   },
+  setupStatus: () => request<{ needs_setup: boolean }>('/api/auth/setup-status'),
+  firstRunSetup: async (passwords: { password: string; confirm_password: string }) => {
+    const session = await request<UserSession & { seed?: { status: 'loaded' | 'skipped' | 'failed'; message: string | null } }>('/api/auth/first-run-setup', { method: 'POST', body: JSON.stringify(passwords) })
+    csrfToken = session.csrf_token
+    return session
+  },
   register: (application: RegistrationApplication) => request<RegistrationReceipt>('/api/auth/register', { method: 'POST', body: JSON.stringify(application) }),
-  registrationStatus: (applicationId: string) => request<RegistrationStatus>(`/api/auth/registration/${encodeURIComponent(applicationId)}`),
   logout: async () => {
     await request<{ status: string }>('/api/auth/logout', { method: 'POST' })
     csrfToken = null
@@ -460,7 +469,8 @@ export const api = {
     request<{ proposal: ReallocationProposal }>(`/api/mission-control/aircraft/${encodeURIComponent(aircraftId)}/reallocation-proposal?deployment_id=${encodeURIComponent(deploymentId)}`),
   approveReallocation: (aircraftId: string, deploymentId: string, fingerprint: string, original: ReallocationOriginal) =>
     request<{ job: HandoverJob }>(`/api/mission-control/aircraft/${encodeURIComponent(aircraftId)}/reallocation`, { method: 'POST', body: JSON.stringify({ deployment_id: deploymentId, fingerprint, original, confirm: true }) }),
-  replayFlights: () => request<{ flights: ReplayFlightSummary[] }>('/api/replay/flights'),
+  replayFlights: (query: { q?: string; offset?: number; limit?: number; tz?: string } = {}) =>
+    request<ReplayFlightPage>(`/api/replay/flights?${new URLSearchParams(Object.entries(query).filter(([, value]) => value !== undefined && value !== '').map(([key, value]) => [key, String(value)])).toString()}`),
   /** Without `flight` the server returns the mission's latest flight. */
   replayFlight: (deploymentId: string, flight?: number) =>
     request<ReplayFlight>(`/api/replay/flights/${encodeURIComponent(deploymentId)}${flight ? `?flight=${flight}` : ''}`),

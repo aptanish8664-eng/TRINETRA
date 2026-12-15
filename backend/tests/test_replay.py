@@ -140,7 +140,10 @@ def test_the_migration_creates_the_track_table_on_a_fresh_database(tmp_path):
         columns = [row[1] for row in con.execute("pragma table_info(flight_track_samples)")]
         version = con.execute("select version_num from alembic_version").fetchone()[0]
     assert columns == ["id", "execution_id", "deployment_id", "aircraft_id", "sampled_at", "latitude", "longitude", "relative_altitude_m", "armed"]
-    assert version == "20261212_flight_track_samples"
+    assert version == "20261214_flight_track_run_time_index"
+    with sqlite3.connect(database) as con:
+        indexes = {row[1] for row in con.execute("pragma index_list(flight_track_samples)")}
+    assert "ix_flight_track_samples_execution_id_sampled_at" in indexes
 
 
 def test_runs_are_split_into_flights_and_a_handover_run_stays_in_its_flight():
